@@ -125,10 +125,13 @@ public class FrameworkDetector {
 
     /**
      * The framework: its version is the version of the marker artifact in the effective model, otherwise the version
-     * of its declaration in the raw model.
+     * of its declaration in the raw model. The version is null (unknown) when it still contains a property which cannot
+     * be resolved from the pom.xml (e.g. defined by a parent which is not available, or ${revision}): the declaration
+     * keeps the unresolved value to show why.
      */
     private Framework framework(String name, Declaration declaration, String markerGroupId, String markerArtifactId) {
-        String version = managedVersion(markerGroupId, markerArtifactId).orElseGet(() -> declaration.version());
+        String version = managedVersion(markerGroupId, markerArtifactId)
+                .orElseGet(() -> isResolved(declaration.version()) ? declaration.version() : null);
         return new Framework(name, version, declaration.describe(), declaration.location());
     }
 
@@ -146,7 +149,7 @@ public class FrameworkDetector {
         return dependencies
                 .filter(d -> is(d.getGroupId(), d.getArtifactId(), groupId, artifactId))
                 .map(Dependency::getVersion)
-                .filter(v -> v != null && !v.isBlank() && !v.contains("${"))
+                .filter(FrameworkDetector::isResolved)
                 .findFirst();
     }
 
@@ -232,6 +235,13 @@ public class FrameworkDetector {
             }
         }
         return resolved;
+    }
+
+    /**
+     * A version which is set and has no unresolved ${...} property.
+     */
+    private static boolean isResolved(String version) {
+        return version != null && !version.isBlank() && !version.contains("${");
     }
 
     private static boolean is(String groupId, String artifactId, String expectedGroupId, String expectedArtifactId) {

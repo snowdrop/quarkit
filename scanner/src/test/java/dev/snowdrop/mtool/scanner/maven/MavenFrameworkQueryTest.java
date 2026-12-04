@@ -242,6 +242,53 @@ public class MavenFrameworkQueryTest {
     }
 
     @Test
+    void propertyDefinedOutsideThePomAndNoEffectiveModel() throws IOException {
+        // The property spring-boot.version is defined by the corporate parent, which is not in the test repository:
+        // offline, the effective model cannot be built and the property cannot be resolved from the pom.xml
+        String pom = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion>
+                  <parent>
+                    <groupId>com.corp</groupId>
+                    <artifactId>corp-parent</artifactId>
+                    <version>1.0</version>
+                    <relativePath/>
+                  </parent>
+                  <artifactId>app</artifactId>
+                  <dependencyManagement>
+                    <dependencies>
+                      <dependency>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-dependencies</artifactId>
+                        <version>${spring-boot.version}</version>
+                        <type>pom</type>
+                        <scope>import</scope>
+                      </dependency>
+                    </dependencies>
+                  </dependencyManagement>
+                </project>
+                """;
+        int bom = lineOf(pom, "<dependency>");
+        String declaration = "BOM org.springframework.boot:spring-boot-dependencies:${spring-boot.version}";
+        // The version is unknown, the declaration keeps the unresolved property to show why
+        assertEquals(List.of(
+                "spring-boot:unknown | pom.xml:" + bom + " | " + declaration,
+                "spring:unknown | pom.xml:" + bom + " | via spring-boot (" + declaration + ")"),
+                query(pom, "framework.version", Map.of()));
+    }
+
+    @Test
+    void revisionPropertyNotDefined() throws IOException {
+        // ${revision} is usually set on the command line (CI friendly versions): not defined in the pom.xml, the
+        // effective model cannot be built and the version is unknown
+        String pom = QUARKUS_BOM.replace("<version>${quarkus.platform.version}</version>", "<version>${revision}</version>");
+        int bom = lineOf(pom, "<dependency>");
+        assertEquals(List.of("quarkus:unknown | pom.xml:" + bom + " | BOM io.quarkus.platform:quarkus-bom:${revision}"),
+                query(pom, "framework.version", Map.of()));
+    }
+
+    @Test
     void noFramework() throws IOException {
         assertEquals(List.of(), query(NO_FRAMEWORK, "framework", Map.of()));
         assertEquals(List.of(), query(NO_FRAMEWORK, "framework.version", Map.of()));
