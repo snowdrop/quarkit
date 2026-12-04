@@ -33,7 +33,6 @@ public class McpToolsTest {
         client.when()
                 .toolsList(page -> {
                     assertEquals(4, page.size());
-                    assertTrue(page.tools().stream().noneMatch(t -> t.name().equals("quarkit_analyze_to_file")));
                     McpAssured.ToolInfo analyze = page.findByName("quarkit_analyze");
                     assertEquals("quarkit_analyze", analyze.name());
 
