@@ -66,7 +66,7 @@ acp run -a claude-acp \
 
 **Description**: The `quarkit_analyze` mcp tool (called without `return_json`) analyzes a java application and saves the JSON report itself to the `output_path` file (default: `<project_path>/quarkit-analyze.json`). It only returns the fields of the analysis as text (`status`, `summary`, `projectPath`, `outputPath`, `totalMatches`, `invalidQueries`, `matchesPerFileType`): `outputPath` lists the files it saved. The agent doesn't write the JSON report.
 
-**Note**: The report files are written by the MCP server process, so `output_path` must be a path that this process can write to.
+**Note**: The report files are written by the MCP server process, so `output_path` must be a path that this process can write to, **within the allowed directories** (`QUARKIT_ALLOWED_DIRS`): the server rejects an `output_path` outside of them (`Access denied`), as it does for `project_path`. This applies to both scenarios, also with `return_json=true`.
 
 - JSON report only (`report_type: json`, the default):
 
