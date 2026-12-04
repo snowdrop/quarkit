@@ -94,10 +94,6 @@ acp run -a claude-acp \
   -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json. report_type: markdown"
 ```
 
-**Note**: `report.jq` and the MCP server (`MarkdownReport`) produce the same report. The test
-`McpToolsTest#testMarkdownReportMatchesJqReport` checks it (skipped when `jq` is not installed): update both when
-the report content changes.
-
 ### Measure the time and tokens of the scenarios
 
 The script `mcp/scripts/run-scenarios.sh` runs scenario 1 (Markdown report built with `jq`) and scenario 2
