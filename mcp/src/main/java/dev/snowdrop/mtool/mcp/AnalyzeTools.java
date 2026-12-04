@@ -189,8 +189,9 @@ public class AnalyzeTools {
             } catch (IOException | RuntimeException e) {
                 Path target = ReportService.pathFor(outputFile, g.extension());
                 LOG.errorf(e, "Failed to write the %s report to: %s", g.name(), target);
+                // The JSON report is already saved: tell it, otherwise the user thinks that nothing was saved
                 return ToolResponse.error("Failed to write the " + g.name() + " report to '" + target + "': "
-                        + e.getMessage());
+                        + e.getMessage() + ". The JSON analyze report has been saved to the file: " + outputFile);
             }
             LOG.infof("%s report saved to: %s", g.name(), reportFile);
             outputFiles.add(reportFile.toString());

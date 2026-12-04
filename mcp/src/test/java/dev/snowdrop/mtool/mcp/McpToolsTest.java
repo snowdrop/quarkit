@@ -579,6 +579,38 @@ public class McpToolsTest {
                 .thenAssertResults();
     }
 
+    /**
+     * report_type md or yml: the JSON report is saved, then writing the Markdown or YAML report fails. The error tells
+     * that the JSON report has been saved, otherwise the user thinks that nothing was saved.
+     */
+    @Test
+    public void testReportFailureTellsThatTheJsonReportIsSaved(@TempDir Path tempDir) throws IOException {
+        createSampleProject(tempDir);
+        Path jsonFile = tempDir.resolve("quarkit-analyze.json");
+        for (String[] type : new String[][] { { "md", "Markdown", "quarkit-analyze.md" },
+                { "yml", "YAML", "quarkit-analyze.yml" } }) {
+            // A folder with the name of the report file: writing the report fails
+            Path reportFile = Files.createDirectories(tempDir.resolve(type[2]));
+            Files.deleteIfExists(jsonFile);
+
+            McpStreamableTestClient client = McpAssured.newConnectedStreamableClient();
+            client.when()
+                    .toolsCall("quarkit_analyze", Map.of("project_path", tempDir.toString(), "query", SAMPLE_QUERIES,
+                            "report_type", type[0]),
+                            toolResponse -> {
+                                assertTrue(toolResponse.isError(), toolResponse.toString());
+                                String text = toolResponse.firstContent().asText().text();
+                                assertTrue(text.startsWith("Failed to write the " + type[1] + " report to '" + reportFile
+                                        + "': "), text);
+                                assertTrue(text.endsWith(". The JSON analyze report has been saved to the file: "
+                                        + jsonFile), text);
+                            })
+                    .thenAssertResults();
+            assertTrue(Files.isRegularFile(jsonFile), "the JSON report is saved: " + jsonFile);
+            Files.delete(reportFile);
+        }
+    }
+
     @Test
     public void testAnalyzeToFileWithYamlReport(@TempDir Path tempDir) throws IOException {
         createSampleProject(tempDir);
