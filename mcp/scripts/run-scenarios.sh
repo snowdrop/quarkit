@@ -15,13 +15,14 @@
 #
 # Environment variables (optional):
 #   PROJECT_PATH  application to analyze (default: <repo>/applications/spring-boot-todo-app)
-#   OUTPUT_PATH   JSON analyze report (default: <repo>/quarkit-analyze.json)
+#   OUTPUT_PATH   JSON analyze report (default: <repo>/applications/reports/quarkit-analyze.json). It must be within
+#                 the QUARKIT_ALLOWED_DIRS of the MCP server, like PROJECT_PATH, otherwise the server rejects it
 
 # Compatible with the bash 3.2 of macOS: no mapfile, no ${var,,}
 set -u
 
 usage() {
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 # Options: -a/--agent, -s/--scenario and -t/--type can be repeated
@@ -49,7 +50,7 @@ REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)" || exit 1
 cd "$REPO_DIR" || exit 1
 
 PROJECT_PATH="${PROJECT_PATH:-$REPO_DIR/applications/spring-boot-todo-app}"
-OUTPUT_PATH="${OUTPUT_PATH:-$REPO_DIR/quarkit-analyze.json}"
+OUTPUT_PATH="${OUTPUT_PATH:-$REPO_DIR/applications/reports/quarkit-analyze.json}"
 AGENTS=(claude-acp bob)
 [ ${#AGENT_FLAGS[@]} -gt 0 ] && AGENTS=("${AGENT_FLAGS[@]}")
 SCENARIOS=(1 2)

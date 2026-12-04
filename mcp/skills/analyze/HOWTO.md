@@ -25,6 +25,10 @@ acp mcp serve -e QUARKIT_ALLOWED_DIRS=$QUARKIT_ALLOWED_DIRS quarkit-http
 
 **Note**: Replace `/path/to/quarkit/` with the path where this project has been cloned !
 
+**Note**: The MCP server only reads and writes within `QUARKIT_ALLOWED_DIRS`: the application to analyze (`project_path`)
+and the reports (`output_path`) must both be under it. This guide writes the reports to
+`/path/to/quarkit/applications/reports/` for this reason.
+
 ## AI scenario
 
 There are 2 scenarios, depending on who writes the reports:
@@ -54,12 +58,12 @@ In both scenarios, the agent only prints the summary and the path of the report.
 
 ```shell
 # TERMINAL 2
-rm quarkit-analyze.json
+rm -f /path/to/quarkit/applications/reports/quarkit-analyze.*
 acp run -a claude-acp \
   --backup no \
   --mcp-server quarkit-http \
   -s ./mcp/skills/analyze/scenario-1/SKILL.md \
-  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/quarkit-analyze.json"
+  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json"
 ```
 
 ### Scenario 2: MCP writes the JSON report
@@ -76,7 +80,7 @@ acp run -a claude-acp \
   --backup no \
   --mcp-server quarkit-http \
   -s ./mcp/skills/analyze/scenario-2/SKILL.md \
-  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/quarkit-analyze.json"
+  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json"
 ```
 
 - Markdown (or YAML) report also written by the MCP server: pass to the prompt message `... report_type: markdown`
@@ -87,7 +91,7 @@ acp run -a claude-acp \
   --backup no \
   --mcp-server quarkit-http \
   -s ./mcp/skills/analyze/scenario-2/SKILL.md \
-  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/quarkit-analyze.json. report_type: markdown"
+  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json. report_type: markdown"
 ```
 
 **Note**: `report.jq` and the MCP server (`MarkdownReport`) produce the same report. The test
