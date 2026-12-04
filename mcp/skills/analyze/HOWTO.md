@@ -46,7 +46,7 @@ There are 2 scenarios, depending on who writes the reports:
 | `markdown` | `quarkit-analyze.json` and `quarkit-analyze.md` |
 | `yaml` | `quarkit-analyze.json` and `quarkit-analyze.yml` |
 
-The tool response lists these files in `outputPath`, e.g. `outputPath: /path/to/quarkit-analyze.json, /path/to/quarkit-analyze.md`.
+The tool response lists these files in `outputPath`, e.g. `outputPath: /path/to/quarkit/applications/reports/quarkit-analyze.json, /path/to/quarkit/applications/reports/quarkit-analyze.md`.
 
 In both scenarios, the agent only prints the summary and the path of the report.
 
