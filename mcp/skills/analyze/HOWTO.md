@@ -52,9 +52,9 @@ In both scenarios, the agent only prints the summary and the path of the report.
 
 ### Scenario 1: Agent writes the JSON report produced by MCP
 
-**Description**: The skill calls the `quarkit_analyze` mcp tool with `return_json=true`: the tool analyzes a java application, saves no file and returns only the JSON report, as text. The agent saves the report to the `output_path` file, then builds the Markdown report with `jq`. The skill always passes `return_json=true`: there is nothing to add to the prompt.
+**Description**: The skill calls the `quarkit_analyze` mcp tool with the parameter: `return_json: true`: the tool analyzes a java application, saves no file and returns only the JSON report, as text. The agent saves the report to the `output_path` file, then builds the Markdown report with `jq`.
 
-- Run the following command in a 2nd terminal:
+- Run the following command in a 2nd terminal and pass as additional parameter: `return_json: true`:
 
 ```shell
 # TERMINAL 2
@@ -63,7 +63,7 @@ acp run -a claude-acp \
   --backup no \
   --mcp-server quarkit-http \
   -s ./mcp/skills/analyze/scenario-1/SKILL.md \
-  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json"
+  -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json. return_json: true"
 ```
 
 ### Scenario 2: MCP writes the JSON report

@@ -15,7 +15,6 @@ description: "Use when user says: analyze the code, analyze the application, ana
 - Analyze the application using the `quarkit_analyze` tool, save the JSON report, then build the Markdown report
   with `jq`:
   - **Don't list** the project directory to be analyzed !
-- Use **only** the `quarkit_analyze` tool, always with `return_json=true`. Never call any other quarkit tool.
 
 ### Parameters
 
