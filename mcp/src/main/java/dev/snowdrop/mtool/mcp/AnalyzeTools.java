@@ -195,7 +195,7 @@ public class AnalyzeTools {
     @ToolGuardrails(input = FilesystemAccessGuardrail.class)
     @Tool(name = "quarkit_analyze", description = "Analyze the source to discover the java classes, annotations, properties, etc files. "
             + "Accepts multiple queries separated by semicolons, e.g. 'java class all;java annotation all', or the path of "
-            + "a plan file (YAML or JSON) listing the queries, e.g. 'cookbook/plans/java-app-v2.yml': each query of the "
+            + "a plan file (YAML or JSON) listing the queries, e.g. 'mcp/skills/analyze/plans/java-app-v2.yml': each query of the "
             + "report then has the 'id' of the plan query. When the precondition of the plan is not matched, the queries "
             + "are not run and the status is " + STATUS_PRECONDITION_FAILED + ". "
             + "By default, the server saves the JSON analyze report, including all the matches, to the file 'output_path' and "
