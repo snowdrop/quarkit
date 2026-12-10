@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -56,6 +57,8 @@ public class AnalyzeTools {
     static final String STATUS_FOUND = "FOUND";
     static final String STATUS_NO_MATCHES = "NO_MATCHES";
     static final String STATUS_PRECONDITION_FAILED = "PRECONDITION_FAILED";
+    /** The precondition cannot be evaluated: a clause is not supported by any scanner, or its scanner failed. */
+    static final String STATUS_PRECONDITION_ERROR = "PRECONDITION_ERROR";
 
     /** Scanner used when neither the plan nor the query defines one. */
     static final String DEFAULT_SCANNER = ScannerType.TREESITTER.label();
@@ -114,17 +117,29 @@ public class AnalyzeTools {
     record Analysis(String projectPath, String plan, int queryCount, int totalMatches, int errors,
             List<QueryReport> queryReports, Map<String, Integer> matchesPerFileType, PreconditionReport precondition) {
 
+        /** The precondition was evaluated and is not met: the project does not match it. */
         boolean preconditionFailed() {
-            return precondition != null && !precondition.matched();
+            return precondition != null && !precondition.matched() && precondition.error() == null;
+        }
+
+        /** The precondition cannot be evaluated: it is not known whether the project matches it. */
+        boolean preconditionError() {
+            return precondition != null && precondition.error() != null;
         }
 
         String summary() {
             StringBuilder summary = new StringBuilder();
+            if (preconditionError()) {
+                return summary.append("Precondition cannot be evaluated in project '").append(projectPath).append("': ")
+                        .append(precondition.error()).append(". The ").append(queryCount)
+                        .append(" query(ies) of the plan were not run: check the precondition of the plan: ")
+                        .append(precondition.query())
+                        .toString();
+            }
             if (preconditionFailed()) {
                 return summary.append("Precondition not met in project '").append(projectPath).append("': ")
                         .append(precondition.query()).append(". The ").append(queryCount)
                         .append(" query(ies) of the plan were not run")
-                        .append(precondition.error() == null ? "" : " (" + precondition.error() + ")")
                         .toString();
             }
             if (totalMatches == 0) {
@@ -141,8 +156,9 @@ public class AnalyzeTools {
         }
 
         AnalyzeReport report(String outputPath) {
-            String status = preconditionFailed() ? STATUS_PRECONDITION_FAILED
-                    : totalMatches > 0 ? STATUS_FOUND : STATUS_NO_MATCHES;
+            String status = preconditionError() ? STATUS_PRECONDITION_ERROR
+                    : preconditionFailed() ? STATUS_PRECONDITION_FAILED
+                            : totalMatches > 0 ? STATUS_FOUND : STATUS_NO_MATCHES;
             return new AnalyzeReport(status, summary(), plan, projectPath, outputPath, totalMatches, errors,
                     matchesPerFileType, precondition, queryReports);
         }
@@ -197,7 +213,9 @@ public class AnalyzeTools {
             + "Accepts multiple queries separated by semicolons, e.g. 'java class all;java annotation all', or the path of "
             + "a plan file (YAML or JSON) listing the queries, e.g. 'mcp/skills/analyze/plans/java-app-v2.yml': each query of the "
             + "report then has the 'id' of the plan query. When the precondition of the plan is not matched, the queries "
-            + "are not run and the status is " + STATUS_PRECONDITION_FAILED + ". "
+            + "are not run and the status is " + STATUS_PRECONDITION_FAILED + ". When the precondition cannot be "
+            + "evaluated (e.g. a clause that no scanner supports), the queries are not run and the status is "
+            + STATUS_PRECONDITION_ERROR + ". "
             + "By default, the server saves the JSON analyze report, including all the matches, to the file 'output_path' and "
             + "returns only a summary: the agent must not write the report. 'outputPath' of the response lists the files saved "
             + "by the server. With report_type 'markdown' (or 'md') or 'yaml' (or 'yml'), the server also saves the Markdown "
@@ -329,7 +347,8 @@ public class AnalyzeTools {
         }
         if (report.precondition() != null) {
             fields.append("\nprecondition: ").append(report.precondition().query())
-                    .append(report.precondition().matched() ? " (matched)" : " (not met)");
+                    .append(report.precondition().matched() ? " (matched)"
+                            : report.precondition().error() != null ? " (error)" : " (not met)");
         }
         return fields
                 .append("\nsummary: ").append(report.summary())
@@ -383,11 +402,18 @@ public class AnalyzeTools {
 
     /**
      * Query of a plan, written with the query language. The clauses of a query combined with OR or AND are all run:
-     * their matches are aggregated (inventory of the project, no rule to match).
+     * their matches are aggregated (inventory of the project, no rule to match). A query with a syntax error is
+     * invalid: the parser must not ignore a part of it (e.g. the text after a lowercase {@code and}).
      */
     private static ParsedQuery parsePlanQuery(PlanQuery planQuery) {
         String text = planQuery.query().trim();
-        List<Query> clauses = clauses(QueryUtils.parseAndVisit(text));
+        List<Query> clauses;
+        try {
+            clauses = clauses(QueryUtils.parseStrict(text).visitor());
+        } catch (IllegalArgumentException e) {
+            LOG.debugf("Invalid query '%s' of the plan: %s", planQuery.id(), e.getMessage());
+            clauses = List.of();
+        }
         return clauses.isEmpty()
                 ? new ParsedQuery(planQuery.id(), text, planQuery.description(), planQuery.scanner(), List.of(),
                         "query cannot be parsed with the query language, e.g. 'find all java.class'")
@@ -421,7 +447,12 @@ public class AnalyzeTools {
         if (queries.precondition() != null) {
             precondition = precondition(cfg, registry, queries.precondition());
             if (!precondition.matched()) {
-                LOG.infof("Precondition not met for the project %s: %s", projectPath, queries.precondition());
+                if (precondition.error() != null) {
+                    LOG.warnf("Precondition cannot be evaluated for the project %s: %s (%s)", projectPath,
+                            queries.precondition(), precondition.error());
+                } else {
+                    LOG.infof("Precondition not met for the project %s: %s", projectPath, queries.precondition());
+                }
                 return new Analysis(projectPath, queries.plan(), queries.queries().size(), 0, 0, List.of(),
                         Map.of(), precondition);
             }
@@ -458,20 +489,27 @@ public class AnalyzeTools {
     }
 
     /**
-     * Runs the precondition: matched when one of its clauses has matches, or when all of them have matches for clauses
-     * combined with AND only (same rule as the preconditions of the rules).
+     * Runs the precondition: each clause is matched when it has matches, and the clauses are combined with AND and OR
+     * as written ({@code A AND B OR C} is {@code (A AND B) OR C}).
      */
     private PreconditionReport precondition(Config cfg, ScannerSpiRegistry registry, String query) {
-        QueryVisitor visitor = QueryUtils.parseAndVisit(query);
-        boolean all = visitor.getSimpleQueries().isEmpty() && visitor.getOrQueries().isEmpty()
-                && !visitor.getAndQueries().isEmpty();
-        ClauseResults results = run(cfg, registry, clauses(visitor), null);
+        QueryUtils.StrictQuery parsed;
+        try {
+            // The plan loader has already checked the syntax of the precondition
+            parsed = QueryUtils.parseStrict(query);
+        } catch (IllegalArgumentException e) {
+            return new PreconditionReport(query, null, false, 0, List.of(), e.getMessage());
+        }
+        List<Query> clauses = clauses(parsed.visitor());
+        ClauseResults results = run(cfg, registry, clauses, null);
         if (results.error() != null) {
             return new PreconditionReport(query, results.scanner(), false, 0, List.of(), results.error());
         }
-        boolean matched = all
-                ? results.clauseCounts().stream().allMatch(c -> c > 0)
-                : results.clauseCounts().stream().anyMatch(c -> c > 0);
+        Map<Query, Integer> counts = new HashMap<>();
+        for (int i = 0; i < clauses.size(); i++) {
+            counts.put(clauses.get(i), results.clauseCounts().get(i));
+        }
+        boolean matched = parsed.expression().evaluate(q -> counts.getOrDefault(q, 0) > 0);
         return new PreconditionReport(query, results.scanner(), matched, results.matches().size(), results.matches(),
                 null);
     }

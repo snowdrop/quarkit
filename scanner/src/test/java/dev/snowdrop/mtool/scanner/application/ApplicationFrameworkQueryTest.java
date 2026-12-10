@@ -291,4 +291,42 @@ class ApplicationFrameworkQueryTest {
         assertEquals("application",
                 new ScannerSpiRegistry().resolveScannerForQuery(config, FRAMEWORK_VERSION).getScannerType());
     }
+
+    @Test
+    void gradlePluginWithApplyFalseIsDetected() throws IOException {
+        // Root project of a multi-project build: the plugin is declared here and applied by the sub-projects, which are
+        // not read. The plugin is detected, and its declaration says "apply false"
+        write("build.gradle", """
+                plugins {
+                  id 'java'
+                  id 'org.springframework.boot' version '3.5.0' apply false
+                }
+                """);
+        String declaration = "plugin (apply false) org.springframework.boot:3.5.0";
+        assertEquals(List.of(
+                "spring-boot:3.5.0 | build.gradle:3 | " + declaration,
+                "spring:unknown | build.gradle:3 | via spring-boot (" + declaration + ")"),
+                query(FRAMEWORK_VERSION));
+    }
+
+    @Test
+    void gradleBlockCommentIsIgnored() throws IOException {
+        write("build.gradle", """
+                plugins {
+                  id 'java'
+                /*
+                  id 'org.springframework.boot' version '3.5.0'
+                */
+                }
+                """);
+        assertEquals(List.of(), query(FRAMEWORK));
+    }
+
+    @Test
+    void gradleCommentAfterATabIsIgnored() throws IOException {
+        write("build.gradle", "plugins {\n  id 'java'\n}\ndependencies {\n"
+                + "  implementation 'io.quarkus:quarkus-rest:3.20.0'\t// was 'org.springframework.boot:spring-boot-starter-web:3.5.0'\n"
+                + "}\n");
+        assertEquals(List.of("quarkus | build.gradle:5 | dependency io.quarkus:quarkus-rest:3.20.0"), query(FRAMEWORK));
+    }
 }
