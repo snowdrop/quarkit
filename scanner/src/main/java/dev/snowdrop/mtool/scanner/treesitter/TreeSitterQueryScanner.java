@@ -37,10 +37,11 @@ public class TreeSitterQueryScanner implements QueryScanner {
             (annotation) @annotation_name
             """;
 
+    // The whole declaration is captured, to see a wildcard import. The result shows only its scoped_identifier.
     private static final String JAVA_ALL_IMPORT_QUERY = """
             (import_declaration
-               (scoped_identifier) @package_imported
-             )
+               (scoped_identifier)
+             ) @import_declaration
             """;
 
     private static final String JAVA_ALL_CLASS_QUERY = "(class_declaration name: (identifier) @class_name)";
@@ -79,20 +80,32 @@ public class TreeSitterQueryScanner implements QueryScanner {
         return SCANNER_TYPE;
     }
 
+    /**
+     * A query is supported when it asks for everything ({@code find all java.class}) or, for the Java symbols that can
+     * be filtered, when it has a value ({@code find java.annotation is 'RestController'}, with or without
+     * {@code find}). A query with neither {@code all} nor a value ({@code find java.annotation}) is ambiguous and not
+     * supported.
+     */
     @Override
     public boolean supports(Query query) {
-        if (!query.operation().contains("all")) {
-            return false;
-        }
-
         String fileType = query.fileType();
         String symbol = query.symbol();
 
-        return (fileType.equals("java") && (symbol.equals("annotation") || symbol.equals("class") || symbol.equals(
-                "import") || symbol.equals("interface")) ||
-                fileType.equals("pom") && symbol.equals("dependency") ||
-                fileType.equals("properties") && symbol.isEmpty() ||
-                fileType.equals("html") && symbol.isEmpty());
+        if (query.operation().contains("all")) {
+            return isJavaSymbol(fileType, symbol) ||
+                    fileType.equals("pom") && symbol.equals("dependency") ||
+                    fileType.equals("properties") && symbol.isEmpty() ||
+                    fileType.equals("html") && symbol.isEmpty();
+        }
+        return isJavaSymbol(fileType, symbol) && query.keyValues() != null && !query.keyValues().isEmpty();
+    }
+
+    /**
+     * The Java symbols scanned by this scanner, which can also be filtered by value.
+     */
+    private static boolean isJavaSymbol(String fileType, String symbol) {
+        return fileType.equals("java") && (symbol.equals("annotation") || symbol.equals("class")
+                || symbol.equals("import") || symbol.equals("interface"));
     }
 
     @Override
@@ -130,6 +143,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
     private List<Result> scanSourceFiles(Config config, Query query, String treeSitterQuery, String globPattern,
             Language language) {
         List<Result> matches = new ArrayList<>();
+        ValueFilter filter = ValueFilter.of(query);
         List<Path> sourceFiles = findFiles(Paths.get(config.appPath()), globPattern);
         try (TreeSitter ts = TreeSitter.create();
                 TreeSitterParser parser = ts.newParser(language);
@@ -139,7 +153,12 @@ public class TreeSitterQueryScanner implements QueryScanner {
                 String source = Files.readString(javaFile);
 
                 try (TreeSitterTree tree = parser.parseString(source)) {
-                    List<TreeSitterQueryResult> results = tsQuery.exec(tree.rootNode(), source);
+                    ValueFilter.FileContext file = filter.needsFileContext()
+                            ? ValueFilter.FileContext.of(tree.rootNode(), source)
+                            : null;
+                    List<TreeSitterQueryResult> results = tsQuery.exec(tree.rootNode(), source).stream()
+                            .filter(result -> filter.accepts(result.node(), source, file))
+                            .toList();
                     if ("annotation".equals(query.symbol())) {
                         matches.addAll(generateAnnotationMatches(results, query, source, config.appPath(), javaFile));
                     } else {
@@ -251,14 +270,14 @@ public class TreeSitterQueryScanner implements QueryScanner {
     }
 
     private AnnotationInfo parseAnnotationNode(TreeSitterNode node, String source, String filePath) {
-        String annotationName = "";
+        // The simple name, also for an annotation written with its FQN (a scoped_identifier)
+        String writtenName = ValueFilter.annotationName(node, source);
+        String annotationName = writtenName == null ? "" : ValueFilter.simpleName(writtenName);
         Map<String, String> arguments = new LinkedHashMap<>();
 
         for (int i = 0; i < node.namedChildCount(); i++) {
             TreeSitterNode child = node.namedChild(i);
-            if ("identifier".equals(child.type())) {
-                annotationName = child.text(source);
-            } else if ("annotation_argument_list".equals(child.type())) {
+            if ("annotation_argument_list".equals(child.type())) {
                 extractArguments(child, source, arguments);
             }
         }
@@ -284,13 +303,14 @@ public class TreeSitterQueryScanner implements QueryScanner {
             String appPath, Path filePath) {
         List<Result> matches = new ArrayList<>();
         for (TreeSitterQueryResult result : results) {
-            int startByte = result.node().startByte();
-            int endByte = result.node().endByte();
+            TreeSitterNode node = "import".equals(query.symbol()) ? ValueFilter.importedName(result.node()) : result.node();
+            int startByte = node.startByte();
+            int endByte = node.endByte();
 
             String snippet = new String(sourceBytes, startByte, (endByte - startByte), StandardCharsets.UTF_8);
 
             String relativePath = Paths.get(appPath).relativize(filePath).toString();
-            String formatted = formatResult(relativePath, result.node(), snippet);
+            String formatted = formatResult(relativePath, node, snippet);
             matches.add(new Result(
                     query.fileType() + "-" + query.symbol(),
                     SCANNER_TYPE,
