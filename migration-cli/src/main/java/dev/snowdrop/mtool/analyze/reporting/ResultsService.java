@@ -9,6 +9,7 @@ import com.github.freva.asciitable.Styler;
 import dev.snowdrop.mtool.formatting.TerminalStyles;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
+import dev.snowdrop.mtool.model.analyze.match.Match;
 import dev.snowdrop.mtool.model.analyze.MigrationTask;
 import dev.snowdrop.mtool.model.analyze.html.Cell;
 import dev.snowdrop.mtool.model.analyze.html.Row;
@@ -269,7 +270,9 @@ public class ResultsService {
     }
 
     private static String formatResultEntry(Result result) {
-
+        if (result.result() instanceof Match match) {
+            return match.display();
+        }
         switch (result.scannerType()) {
             case "openrewrite":
                 return formatRewrite(result);

@@ -1014,7 +1014,10 @@ public class McpToolsTest {
         assertEquals("application", report.getJsonObject("precondition").getString("scanner"));
         JsonObject query = report.getJsonArray("queries").getJsonObject(0);
         assertEquals("application", query.getString("scanner"));
-        assertEquals("Maven:3.9.4", query.getJsonArray("matches").getJsonObject(0).getString("result"));
+        // The match is serialized as a JSON object with its fields
+        JsonObject buildTool = query.getJsonArray("matches").getJsonObject(0).getJsonObject("result");
+        assertEquals("Maven", buildTool.getString("type"));
+        assertEquals("3.9.4", buildTool.getString("version"));
         assertEquals(1, report.getJsonObject("matchesPerFileType").getInteger("application"));
 
         // A Gradle precondition is not met: the queries are not run

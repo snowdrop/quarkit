@@ -9,6 +9,7 @@ import java.util.Set;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.ScannerType;
+import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
 import dev.snowdrop.mtool.model.parser.Query;
 import dev.snowdrop.mtool.model.application.BuildTool;
 import dev.snowdrop.mtool.scanner.QueryScanner;
@@ -21,8 +22,8 @@ import org.jboss.logging.Logger;
 /**
  * Scanner of the facts about the application, whatever its build file: the queries {@code application.<symbol>}.
  * <ul>
- * <li>{@code find application.buildtool}: the build tool(s) of the project, e.g. {@code Maven:3.9.4}
- * ({@code Maven:unknown} without wrapper), see {@link BuildToolDetector}. Filter by name, case-insensitive:
+ * <li>{@code find application.buildtool}: the build tool(s) of the project as a {@link BuildToolMatch}, e.g.
+ * {@code Maven:3.9.4} ({@code Maven:unknown} without wrapper), see {@link BuildToolDetector}. Filter by name, case-insensitive:
  * {@code find application.buildtool is 'Maven'}</li>
  * <li>{@code find application.framework}: the frameworks (spring-boot, spring, quarkus) used by the project and where
  * they are declared, e.g. {@code spring-boot | build.gradle:4 | plugin org.springframework.boot:3.5.9}</li>
@@ -93,8 +94,7 @@ public class ApplicationQueryScanner implements QueryScanner {
             if (name != null && !name.isBlank() && !buildTool.type().name().equalsIgnoreCase(name.trim())) {
                 continue;
             }
-            String result = buildTool.type() + ":" + Objects.requireNonNullElse(buildTool.version(), UNKNOWN_VERSION);
-            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), result));
+            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), BuildToolMatch.of(buildTool)));
         }
         logger.infof("Found %d build tool(s) in %s", results.size(), config.appPath());
         return results;
