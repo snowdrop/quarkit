@@ -78,8 +78,7 @@ public class McpToolsTest {
                             assertEquals("java class all", query.getString("query"));
                             assertEquals(1, query.getInteger("count"));
                             JsonObject match = query.getJsonArray("matches").getJsonObject(0);
-                            assertEquals("Path: src/main/java/demo/Hello.java, start: (1, 28), end: (1-33), text: Hello",
-                                    match.getString("result"));
+                            assertHelloClass(match);
                         })
                 .thenAssertResults();
         // With return_json, the server saves no file: the agent writes it
@@ -135,8 +134,7 @@ public class McpToolsTest {
         JsonObject match = matches.getJsonObject(0);
         assertEquals("java-class", match.getString("id"));
         assertEquals("treesitter", match.getString("scannerType"));
-        assertEquals("Path: src/main/java/demo/Hello.java, start: (1, 28), end: (1-33), text: Hello",
-                match.getString("result"));
+        assertHelloClass(match);
     }
 
     @Test
@@ -178,8 +176,7 @@ public class McpToolsTest {
         assertEquals(1, report.getJsonObject("matchesPerFileType").getInteger("java"));
         JsonObject match = report.getJsonArray("queries").getJsonObject(0).getJsonArray("matches").getJsonObject(0);
         assertEquals("java-class", match.getString("id"));
-        assertEquals("Path: src/main/java/demo/Hello.java, start: (1, 28), end: (1-33), text: Hello",
-                match.getString("result"));
+        assertHelloClass(match);
     }
 
     @Test
@@ -1218,5 +1215,16 @@ public class McpToolsTest {
                                     text);
                         })
                 .thenAssertResults();
+    }
+
+    /**
+     * The match of the class Hello of the sample project: its location, 1-based, the end exclusive.
+     */
+    private static void assertHelloClass(JsonObject match) {
+        JsonObject location = match.getJsonObject("result").getJsonObject("location");
+        assertEquals("src/main/java/demo/Hello.java", location.getString("file"), match.toString());
+        assertEquals(new JsonObject().put("line", 1).put("column", 28), location.getJsonObject("start"));
+        assertEquals(new JsonObject().put("line", 1).put("column", 33), location.getJsonObject("end"));
+        assertEquals("Hello", location.getString("text"));
     }
 }

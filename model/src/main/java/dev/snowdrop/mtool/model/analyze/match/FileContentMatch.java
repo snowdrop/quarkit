@@ -1,12 +1,17 @@
 package dev.snowdrop.mtool.model.analyze.match;
 
 /**
- * Match of a regular expression searched in the content of files, e.g. the query {@code find properties.key is
- * 'spring.datasource.*'} of the file-search scanner.
- * <p>
- * Everything is in the location: the file relative to the application, the start and the end (exclusive) of the text
- * matched, the text matched (the first group of the regular expression when it has one, e.g. "spring.datasource.url",
- * otherwise the whole match) and the line containing it.
+ * Match of a text found in the content of a file:
+ * <ul>
+ * <li>a regular expression, e.g. the query {@code find properties.key is 'spring.datasource.*'} of the file-search
+ * scanner: the text is the first group of the regular expression when it has one, e.g. "spring.datasource.url",
+ * otherwise the whole match</li>
+ * <li>a node of the syntax tree, e.g. the queries {@code find java.class}, {@code java.interface}, {@code java.import},
+ * {@code find all properties} or {@code find all html} of the treesitter scanner: the text is the source of the node,
+ * e.g. the name of the class "TaskController", the imported name "org.springframework.web.bind.annotation.GetMapping"</li>
+ * </ul>
+ * Everything is in the location: the file relative to the application, the start and the end (exclusive) of the text,
+ * the text and the line where it starts.
  *
  * @param location where the match is and what was matched
  */

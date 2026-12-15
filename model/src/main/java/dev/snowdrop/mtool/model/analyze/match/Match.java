@@ -6,7 +6,8 @@ package dev.snowdrop.mtool.model.analyze.match;
  * The interface is sealed: a consumer (report, migration spec, ...) can switch over all the kinds of matches and the
  * compiler checks that none is forgotten.
  */
-public sealed interface Match permits BuildToolMatch, FileContentMatch, FrameworkMatch, JavaVersionMatch {
+public sealed interface Match permits AnnotationMatch, BuildToolMatch, DependencyMatch, FileContentMatch, FrameworkMatch,
+        JavaVersionMatch {
 
     /**
      * The value of a field which applies to the query but cannot be found, e.g. the version of a build tool without

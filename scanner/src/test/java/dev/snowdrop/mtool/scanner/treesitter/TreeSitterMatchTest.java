@@ -1,0 +1,112 @@
+package dev.snowdrop.mtool.scanner.treesitter;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import dev.snowdrop.mtool.model.analyze.Config;
+import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
+import dev.snowdrop.mtool.model.analyze.match.DependencyMatch;
+import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
+import dev.snowdrop.mtool.model.analyze.match.Location;
+import dev.snowdrop.mtool.model.analyze.match.Match;
+import dev.snowdrop.mtool.model.analyze.match.Position;
+import dev.snowdrop.mtool.model.parser.Query;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+/**
+ * The typed matches of the treesitter scanner: their location is 1-based, the end is exclusive, the columns are
+ * characters (tree-sitter counts bytes).
+ */
+class TreeSitterMatchTest {
+
+    private static final String JAVA = "src/main/java/demo/Hello.java";
+
+    @TempDir
+    Path app;
+
+    private final TreeSitterQueryScanner scanner = new TreeSitterQueryScanner();
+
+    private void write(String file, String content) throws IOException {
+        Path path = app.resolve(file);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, content);
+    }
+
+    private <M extends Match> List<M> query(Class<M> type, String fileType, String symbol, String operation,
+            Map<String, String> keyValues) {
+        Config config = new Config(app.toString(), null, null, null, false, null, "treesitter", null);
+        return scanner.scansCodeFor(config, new Query(fileType, symbol, operation, keyValues)).stream()
+                .map(r -> assertInstanceOf(type, r.result())).toList();
+    }
+
+    @Test
+    void javaClass() throws IOException {
+        write(JAVA, "package demo;\n\npublic class Hello {}\n");
+        List<FileContentMatch> matches = query(FileContentMatch.class, "java", "class", "find all", Map.of());
+        assertEquals(List.of(new FileContentMatch(new Location(JAVA, new Position(3, 14), new Position(3, 19),
+                "Hello", "public class Hello {}"))), matches);
+        assertEquals(JAVA + ":3:14 | public class Hello {}", matches.get(0).toString());
+    }
+
+    @Test
+    void columnsInCharacters() throws IOException {
+        // 'é' is 2 bytes in UTF-8: the column of the name is the one shown by the editors
+        write(JAVA, "package demo;\n/* é */ public class Hello {}\n");
+        Location location = query(FileContentMatch.class, "java", "class", "find all", Map.of()).get(0).location();
+        assertEquals(new Position(2, 22), location.start());
+        assertEquals(new Position(2, 27), location.end());
+    }
+
+    @Test
+    void javaImport() throws IOException {
+        write(JAVA, "package demo;\nimport org.springframework.web.bind.annotation.GetMapping;\nclass Hello {}\n");
+        Location location = query(FileContentMatch.class, "java", "import", "find all", Map.of()).get(0).location();
+        // The imported name, the line with the import
+        assertEquals("org.springframework.web.bind.annotation.GetMapping", location.text());
+        assertEquals("import org.springframework.web.bind.annotation.GetMapping;", location.lineContent());
+        assertEquals(new Position(2, 8), location.start());
+    }
+
+    @Test
+    void annotation() throws IOException {
+        write(JAVA, """
+                package demo;
+
+                @Table(name = "tasks")
+                class Hello {}
+                """);
+        List<AnnotationMatch> matches = query(AnnotationMatch.class, "java", "annotation", "find",
+                Map.of("name", "Table"));
+        assertEquals(List.of(new AnnotationMatch("Table", Map.of("name", "\"tasks\""),
+                new Location(JAVA, new Position(3, 1), new Position(3, 23), "@Table(name = \"tasks\")",
+                        "@Table(name = \"tasks\")"))),
+                matches);
+        assertEquals(JAVA + ":3:1 | @Table{name=\"tasks\"}", matches.get(0).toString());
+    }
+
+    @Test
+    void pomDependency() throws IOException {
+        write("pom.xml", """
+                <project>
+                  <dependencies>
+                    <dependency>
+                      <groupId>org.springframework.boot</groupId>
+                      <artifactId>spring-boot-starter-web</artifactId>
+                    </dependency>
+                  </dependencies>
+                </project>
+                """);
+        List<DependencyMatch> matches = query(DependencyMatch.class, "pom", "dependency", "find all", Map.of());
+        // The block spans several lines: its start and end, without text
+        assertEquals(List.of(new DependencyMatch("org.springframework.boot", "spring-boot-starter-web",
+                new Location("pom.xml", new Position(3, 5), new Position(6, 18)))), matches);
+        assertEquals("pom.xml:3:5 | org.springframework.boot:spring-boot-starter-web", matches.get(0).toString());
+    }
+}
