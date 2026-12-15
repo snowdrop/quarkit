@@ -6,9 +6,11 @@ package dev.snowdrop.mtool.model.analyze.match;
  * <li>a regular expression, e.g. the query {@code find properties.key is 'spring.datasource.*'} of the file-search
  * scanner: the text is the first group of the regular expression when it has one, e.g. "spring.datasource.url",
  * otherwise the whole match</li>
- * <li>a node of the syntax tree, e.g. the queries {@code find java.class}, {@code java.interface}, {@code java.import},
- * {@code find all properties} or {@code find all html} of the treesitter scanner: the text is the source of the node,
- * e.g. the name of the class "TaskController", the imported name "org.springframework.web.bind.annotation.GetMapping"</li>
+ * <li>a node of the syntax tree, e.g. the queries
+ * {@code java.import}, {@code find all properties} or {@code find all html} of the treesitter scanner: the text is the
+ * source of the node, e.g. the imported name "org.springframework.web.bind.annotation.GetMapping"</li>
+ * <li>a property found by the openrewrite scanner ({@code find properties.key is 'spring.datasource.*'}): the text is
+ * the key, the line the property; OpenRewrite does not give the position</li>
  * </ul>
  * Everything is in the location: the file relative to the application, the start and the end (exclusive) of the text,
  * the text and the line where it starts.

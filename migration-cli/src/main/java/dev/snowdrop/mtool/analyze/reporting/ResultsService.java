@@ -10,6 +10,7 @@ import dev.snowdrop.mtool.formatting.TerminalStyles;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.match.Match;
+import dev.snowdrop.mtool.model.analyze.match.RecipeMatch;
 import dev.snowdrop.mtool.model.analyze.MigrationTask;
 import dev.snowdrop.mtool.model.analyze.html.Cell;
 import dev.snowdrop.mtool.model.analyze.html.Row;
@@ -270,6 +271,10 @@ public class ResultsService {
     }
 
     private static String formatResultEntry(Result result) {
+        if (result.result() instanceof RecipeMatch match) {
+            return String.format("Find '%s' in file: %s using the recipe: \"%s\"", match.location().text(),
+                    match.location().file(), match.recipe());
+        }
         if (result.result() instanceof Match match) {
             return match.toString();
         }

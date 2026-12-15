@@ -10,9 +10,11 @@ import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
 import dev.snowdrop.mtool.model.analyze.match.DependencyMatch;
 import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
+import dev.snowdrop.mtool.model.analyze.match.JavaTypeMatch;
 import dev.snowdrop.mtool.model.analyze.match.Location;
 import dev.snowdrop.mtool.model.analyze.match.Match;
 import dev.snowdrop.mtool.model.analyze.match.Position;
+import dev.snowdrop.mtool.model.java.JavaTypeKind;
 import dev.snowdrop.mtool.model.parser.Query;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -49,17 +51,40 @@ class TreeSitterMatchTest {
     @Test
     void javaClass() throws IOException {
         write(JAVA, "package demo;\n\npublic class Hello {}\n");
-        List<FileContentMatch> matches = query(FileContentMatch.class, "java", "class", "find all", Map.of());
-        assertEquals(List.of(new FileContentMatch(new Location(JAVA, new Position(3, 14), new Position(3, 19),
-                "Hello", "public class Hello {}"))), matches);
-        assertEquals(JAVA + ":3:14 | public class Hello {}", matches.get(0).toString());
+        List<JavaTypeMatch> matches = query(JavaTypeMatch.class, "java", "class", "find all", Map.of());
+        assertEquals(List.of(new JavaTypeMatch("demo.Hello", JavaTypeKind.CLASS, null, List.of(),
+                new Location(JAVA, new Position(3, 14), new Position(3, 19), "Hello", "public class Hello {}"))),
+                matches);
+        assertEquals(JAVA + ":3:14 | demo.Hello", matches.get(0).toString());
+    }
+
+    @Test
+    void javaClassHierarchy() throws IOException {
+        // The superclass and the interfaces imported by the file are resolved, the others are kept as written
+        write(JAVA, """
+                package demo;
+
+                import java.io.Serializable;
+
+                public class Hello extends Base implements Serializable, Greeter {
+                    interface Inner {}
+                }
+                """);
+        List<JavaTypeMatch> classes = query(JavaTypeMatch.class, "java", "class", "find all", Map.of());
+        assertEquals(1, classes.size());
+        assertEquals("Base", classes.get(0).superclass());
+        assertEquals(List.of("java.io.Serializable", "Greeter"), classes.get(0).interfaces());
+        // A nested type: the name of its outer type in its FQN
+        List<JavaTypeMatch> interfaces = query(JavaTypeMatch.class, "java", "interface", "find all", Map.of());
+        assertEquals("demo.Hello.Inner", interfaces.get(0).name());
+        assertEquals(JavaTypeKind.INTERFACE, interfaces.get(0).kind());
     }
 
     @Test
     void columnsInCharacters() throws IOException {
         // 'é' is 2 bytes in UTF-8: the column of the name is the one shown by the editors
         write(JAVA, "package demo;\n/* é */ public class Hello {}\n");
-        Location location = query(FileContentMatch.class, "java", "class", "find all", Map.of()).get(0).location();
+        Location location = query(JavaTypeMatch.class, "java", "class", "find all", Map.of()).get(0).location();
         assertEquals(new Position(2, 22), location.start());
         assertEquals(new Position(2, 27), location.end());
     }

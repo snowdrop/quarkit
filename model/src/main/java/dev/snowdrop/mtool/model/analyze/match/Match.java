@@ -7,7 +7,7 @@ package dev.snowdrop.mtool.model.analyze.match;
  * compiler checks that none is forgotten.
  */
 public sealed interface Match permits AnnotationMatch, BuildToolMatch, DependencyMatch, FileContentMatch, FrameworkMatch,
-        JavaVersionMatch {
+        JavaTypeMatch, JavaVersionMatch, RecipeMatch {
 
     /**
      * The value of a field which applies to the query but cannot be found, e.g. the version of a build tool without

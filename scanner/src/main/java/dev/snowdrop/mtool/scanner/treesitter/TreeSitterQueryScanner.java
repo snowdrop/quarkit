@@ -3,6 +3,9 @@ package dev.snowdrop.mtool.scanner.treesitter;
 import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
 import dev.snowdrop.mtool.model.analyze.match.DependencyMatch;
 import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
+import dev.snowdrop.mtool.model.analyze.match.JavaTypeMatch;
+import dev.snowdrop.mtool.scanner.treesitter.index.JavaTypeExtractor;
+import dev.snowdrop.mtool.model.java.JavaTypeKind;
 import dev.snowdrop.mtool.model.analyze.match.Location;
 import dev.snowdrop.mtool.model.analyze.match.Position;
 import dev.snowdrop.mtool.model.analyze.Config;
@@ -24,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,7 +168,10 @@ public class TreeSitterQueryScanner implements QueryScanner {
                             .filter(result -> filter.accepts(result.node(), source, file))
                             .toList();
                     byte[] sourceBytes = source.getBytes(StandardCharsets.UTF_8);
-                    if ("annotation".equals(query.symbol())) {
+                    if ("class".equals(query.symbol()) || "interface".equals(query.symbol())) {
+                        matches.addAll(generateTypeMatches(results, query, tree.rootNode(), source, sourceBytes,
+                                config.appPath(), javaFile));
+                    } else if ("annotation".equals(query.symbol())) {
                         matches.addAll(generateAnnotationMatches(results, query, source, sourceBytes, config.appPath(),
                                 javaFile));
                     } else {
@@ -301,6 +308,59 @@ public class TreeSitterQueryScanner implements QueryScanner {
                 arguments.put("value", child.text(source));
             }
         }
+    }
+
+    /**
+     * The types matched (their name node): their FQN, kind, superclass and interfaces, from the declaration of the type.
+     */
+    private List<Result> generateTypeMatches(List<TreeSitterQueryResult> results, Query query, TreeSitterNode root,
+            String source, byte[] sourceBytes, String appPath, Path filePath) {
+        String relativePath = Paths.get(appPath).relativize(filePath).toString();
+        ValueFilter.FileContext file = ValueFilter.FileContext.of(root, source);
+        Map<Integer, JavaTypeMatch> types = new HashMap<>();
+        indexTypes(root, source, file.packageName().isEmpty() ? "" : file.packageName() + ".", file, types);
+
+        List<Result> matches = new ArrayList<>();
+        for (TreeSitterQueryResult result : results) {
+            JavaTypeMatch type = types.get(result.node().startByte());
+            if (type == null) {
+                continue;
+            }
+            matches.add(new Result(query.fileType() + "-" + query.symbol(), SCANNER_TYPE,
+                    new JavaTypeMatch(type.name(), type.kind(), type.superclass(), type.interfaces(),
+                            location(relativePath, result.node(), sourceBytes))));
+        }
+        return matches;
+    }
+
+    /**
+     * Indexes the type declarations of the tree by the start of their name: the nested types have the name of their
+     * outer type as prefix. The location is set by {@link #generateTypeMatches}.
+     */
+    private static void indexTypes(TreeSitterNode node, String source, String prefix, ValueFilter.FileContext file,
+            Map<Integer, JavaTypeMatch> types) {
+        String childPrefix = prefix;
+        JavaTypeKind kind = JavaTypeExtractor.nodeTypeToKind(node.type());
+        TreeSitterNode name = kind == null ? null : JavaTypeExtractor.findNamedChild(node, "identifier");
+        if (name != null) {
+            String fqn = prefix + name.text(source);
+            String superclass = JavaTypeExtractor.extractSuperclass(node, source);
+            List<String> interfaces = JavaTypeExtractor.extractInterfaces(node, source, kind).stream()
+                    .map(i -> resolve(i, file)).toList();
+            types.put(name.startByte(), new JavaTypeMatch(fqn, kind, superclass == null ? null : resolve(superclass, file),
+                    interfaces, null));
+            childPrefix = fqn + ".";
+        }
+        for (int i = 0; i < node.namedChildCount(); i++) {
+            indexTypes(node.namedChild(i), source, childPrefix, file, types);
+        }
+    }
+
+    /**
+     * The FQN of a type name written in the file when the file imports it, otherwise the name as written.
+     */
+    private static String resolve(String name, ValueFilter.FileContext file) {
+        return file.imports().stream().filter(i -> i.endsWith("." + name)).findFirst().orElse(name);
     }
 
     private List<Result> generateMatchesFromResults(List<TreeSitterQueryResult> results, Query query, byte[] sourceBytes,
