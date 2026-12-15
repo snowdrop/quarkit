@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
+import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
 import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
 import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
 import dev.snowdrop.mtool.model.analyze.match.Location;
+import dev.snowdrop.mtool.model.analyze.match.Position;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +52,16 @@ class MatchJsonTest {
     void javaVersionNotFound() throws Exception {
         JsonNode json = json(new JavaVersionMatch(null, Location.of("pom.xml"), "not set (Maven default)"));
         assertEquals("unknown", json.get("version").asText());
+    }
+
+    @Test
+    void fileContent() throws Exception {
+        // The text and the line are in the location
+        JsonNode json = json(new FileContentMatch(new Location("application.properties", new Position(2, 1),
+                new Position(2, 22), "spring.datasource.url", "spring.datasource.url=jdbc:h2:mem:")));
+        assertEquals("{\"location\":{\"file\":\"application.properties\",\"start\":{\"line\":2,\"column\":1},"
+                + "\"end\":{\"line\":2,\"column\":22},\"text\":\"spring.datasource.url\","
+                + "\"lineContent\":\"spring.datasource.url=jdbc:h2:mem:\"}}", json.toString());
     }
 
     @Test
