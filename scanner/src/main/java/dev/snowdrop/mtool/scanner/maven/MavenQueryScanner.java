@@ -3,7 +3,8 @@ package dev.snowdrop.mtool.scanner.maven;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.MavenGav;
-import dev.snowdrop.mtool.model.analyze.match.JavaVersion;
+import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
+import dev.snowdrop.mtool.model.analyze.match.Location;
 import dev.snowdrop.mtool.model.parser.Query;
 import dev.snowdrop.mtool.scanner.QueryScanner;
 import org.apache.maven.model.Dependency;
@@ -189,8 +190,11 @@ public class MavenQueryScanner implements QueryScanner {
         for (FrameworkDetector.Framework f : frameworks) {
             String framework = withVersion ? f.name() + ":" + Objects.requireNonNullElse(f.version(), UNKNOWN_VERSION)
                     : f.name();
-            String result = String.format("%s | %s | %s", framework, location(config, pomPath, f.location()),
-                    f.declaration());
+            // The frameworks still show the line only: they do not have a Match yet
+            Location location = location(config, pomPath, f.location());
+            String line = location.start() == null ? location.file()
+                    : location.file() + ":" + location.start().line();
+            String result = String.format("%s | %s | %s", framework, line, f.declaration());
             results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), result));
         }
         return results;
@@ -217,16 +221,15 @@ public class MavenQueryScanner implements QueryScanner {
                 .filter(models -> !models.isEmpty())
                 .orElse(List.of(rawModel.get()));
         Model effectiveModel = built.map(ModelBuildingResult::getEffectiveModel).orElse(null);
-        JavaVersion javaVersion = new JavaVersionDetector(lineage, effectiveModel,
+        JavaVersionMatch javaVersion = new JavaVersionDetector(lineage, effectiveModel,
                 l -> location(config, pomPath, l), relative(config, pomPath)).detect();
 
         String version = Objects.requireNonNullElse(javaVersion.version(), UNKNOWN_VERSION);
         String expected = query.keyValues().get("version");
-        if (expected != null && !expected.isBlank() && !version.equals(JavaVersion.normalize(expected))) {
+        if (expected != null && !expected.isBlank() && !version.equals(JavaVersionMatch.normalize(expected))) {
             return List.of();
         }
-        String result = String.format("%s | %s | %s", version, javaVersion.location(), javaVersion.declaration());
-        return List.of(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), result));
+        return List.of(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), javaVersion));
     }
 
     private static String relative(Config config, Path file) {
@@ -235,10 +238,10 @@ public class MavenQueryScanner implements QueryScanner {
     }
 
     /**
-     * The location as {@code <file relative to the application>:<line>}, or {@code <file name>:<line>} for a pom of
-     * the local repository (a parent).
+     * The location: the file relative to the application, or the file name for a pom of the local repository (a
+     * parent), and the line and column of the model element, e.g. pom.xml:20:9.
      */
-    private static String location(Config config, Path pomPath, InputLocation location) {
+    private static Location location(Config config, Path pomPath, InputLocation location) {
         Path file = pomPath;
         if (location != null && location.getSource() != null && location.getSource().getLocation() != null) {
             file = Paths.get(location.getSource().getLocation());
@@ -248,7 +251,11 @@ public class MavenQueryScanner implements QueryScanner {
         if (relative.startsWith("..") && file.getFileName() != null && file.toString().endsWith(".pom")) {
             relative = file.getFileName().toString();
         }
-        return location == null ? relative : relative + ":" + location.getLineNumber();
+        if (location == null || location.getLineNumber() < 1) {
+            return Location.of(relative);
+        }
+        return location.getColumnNumber() < 1 ? Location.of(relative, location.getLineNumber())
+                : Location.of(relative, location.getLineNumber(), location.getColumnNumber());
     }
 
     /**

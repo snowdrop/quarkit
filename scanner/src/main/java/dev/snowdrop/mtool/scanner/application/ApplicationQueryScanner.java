@@ -15,7 +15,7 @@ import dev.snowdrop.mtool.scanner.QueryScanner;
 import dev.snowdrop.mtool.scanner.maven.FrameworkDetector;
 import dev.snowdrop.mtool.scanner.maven.JavaVersionDetector;
 import dev.snowdrop.mtool.scanner.maven.MavenQueryScanner;
-import dev.snowdrop.mtool.model.analyze.match.JavaVersion;
+import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
 import org.jboss.logging.Logger;
 
 /**
@@ -112,11 +112,10 @@ public class ApplicationQueryScanner implements QueryScanner {
                             .forEach(r -> results.add(new Result(id, getScannerType(), r.result())));
                 }
                 case Gradle -> {
-                    JavaVersion javaVersion = GradleJavaVersionDetector.detect(Path.of(config.appPath()));
+                    JavaVersionMatch javaVersion = GradleJavaVersionDetector.detect(Path.of(config.appPath()));
                     String version = Objects.requireNonNullElse(javaVersion.version(), UNKNOWN_VERSION);
-                    if (expected == null || expected.isBlank() || version.equals(JavaVersion.normalize(expected))) {
-                        results.add(new Result(id, getScannerType(), String.format("%s | %s | %s", version,
-                                javaVersion.location(), javaVersion.declaration())));
+                    if (expected == null || expected.isBlank() || version.equals(JavaVersionMatch.normalize(expected))) {
+                        results.add(new Result(id, getScannerType(), javaVersion));
                     }
                 }
             }

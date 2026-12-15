@@ -1054,15 +1054,24 @@ public class McpToolsTest {
                     query: find application.java.version
                 """);
         JsonObject report = analyzeToJson(tempDir, planFile);
+
+        // Precondition
         assertTrue(report.getJsonObject("precondition").getBoolean("matched"), report.toString());
+
+        // Check query result: application
         JsonObject query = report.getJsonArray("queries").getJsonObject(0);
         assertEquals("application", query.getString("scanner"));
         assertEquals("spring-boot:3.5.9 | build.gradle:3 | plugin org.springframework.boot:3.5.9",
                 query.getJsonArray("matches").getJsonObject(0).getString("result"), report.toString());
-        // No Java level declared in the build.gradle
+
+        // Check query result: No Java level declared in the build.gradle
         JsonObject javaVersion = report.getJsonArray("queries").getJsonObject(1);
-        assertEquals("unknown | build.gradle | not set (Gradle default: the JDK running Gradle)",
-                javaVersion.getJsonArray("matches").getJsonObject(0).getString("result"), report.toString());
+        JsonObject javaVersionMatch = javaVersion.getJsonArray("matches").getJsonObject(0).getJsonObject("result");
+        assertTrue(javaVersionMatch.getValue("version") == null, report.toString());
+        // Not set: the location is only the build file
+        assertEquals("build.gradle", javaVersionMatch.getJsonObject("location").getString("file"));
+        assertTrue(!javaVersionMatch.getJsonObject("location").containsKey("start"), report.toString());
+        assertEquals("not set (Gradle default: the JDK running Gradle)", javaVersionMatch.getString("description"));
 
         // A Quarkus precondition is not met
         Path quarkusPlan = Files.writeString(planDir.resolve("quarkus.yml"), """
