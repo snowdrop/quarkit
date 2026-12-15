@@ -11,12 +11,11 @@ import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.ScannerType;
 import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
 import dev.snowdrop.mtool.model.parser.Query;
-import dev.snowdrop.mtool.model.application.BuildTool;
 import dev.snowdrop.mtool.scanner.QueryScanner;
 import dev.snowdrop.mtool.scanner.maven.FrameworkDetector;
 import dev.snowdrop.mtool.scanner.maven.JavaVersionDetector;
 import dev.snowdrop.mtool.scanner.maven.MavenQueryScanner;
-import dev.snowdrop.mtool.model.application.JavaVersion;
+import dev.snowdrop.mtool.model.analyze.match.JavaVersion;
 import org.jboss.logging.Logger;
 
 /**
@@ -90,11 +89,11 @@ public class ApplicationQueryScanner implements QueryScanner {
     private List<Result> buildTools(Config config, Query query) {
         String name = query.keyValues().get("name");
         List<Result> results = new ArrayList<>();
-        for (BuildTool buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
-            if (name != null && !name.isBlank() && !buildTool.type().name().equalsIgnoreCase(name.trim())) {
+        for (BuildToolMatch buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
+            if (name != null && !name.isBlank() && !buildTool.name().name().equalsIgnoreCase(name.trim())) {
                 continue;
             }
-            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), BuildToolMatch.of(buildTool)));
+            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), buildTool));
         }
         logger.infof("Found %d build tool(s) in %s", results.size(), config.appPath());
         return results;
@@ -104,8 +103,8 @@ public class ApplicationQueryScanner implements QueryScanner {
         String id = query.fileType() + "-" + query.symbol();
         String expected = query.keyValues().get("version");
         List<Result> results = new ArrayList<>();
-        for (BuildTool buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
-            switch (buildTool.type()) {
+        for (BuildToolMatch buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
+            switch (buildTool.name()) {
                 case Maven -> {
                     // Same query on the pom.xml
                     Query pomQuery = new Query("pom", query.symbol(), query.operation(), query.keyValues());
@@ -136,8 +135,8 @@ public class ApplicationQueryScanner implements QueryScanner {
         }
 
         List<Result> results = new ArrayList<>();
-        for (BuildTool buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
-            switch (buildTool.type()) {
+        for (BuildToolMatch buildTool : BuildToolDetector.detect(Path.of(config.appPath()))) {
+            switch (buildTool.name()) {
                 case Maven -> {
                     // Same query on the pom.xml
                     Query pomQuery = new Query("pom", query.symbol(), query.operation(), query.keyValues());

@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import dev.snowdrop.mtool.model.application.JavaVersion;
+import dev.snowdrop.mtool.model.analyze.match.JavaVersion;
 
 /**
  * Detects the Java level a Gradle project compiles for, from the lines of its build files ({@link GradleBuildFiles}).

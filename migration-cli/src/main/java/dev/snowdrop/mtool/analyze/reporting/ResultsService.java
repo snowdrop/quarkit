@@ -271,7 +271,7 @@ public class ResultsService {
 
     private static String formatResultEntry(Result result) {
         if (result.result() instanceof Match match) {
-            return match.display();
+            return match.toString();
         }
         switch (result.scannerType()) {
             case "openrewrite":

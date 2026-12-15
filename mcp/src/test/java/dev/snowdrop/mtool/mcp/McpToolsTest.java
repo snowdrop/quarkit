@@ -1016,7 +1016,7 @@ public class McpToolsTest {
         assertEquals("application", query.getString("scanner"));
         // The match is serialized as a JSON object with its fields
         JsonObject buildTool = query.getJsonArray("matches").getJsonObject(0).getJsonObject("result");
-        assertEquals("Maven", buildTool.getString("type"));
+        assertEquals("Maven", buildTool.getString("name"));
         assertEquals("3.9.4", buildTool.getString("version"));
         assertEquals(1, report.getJsonObject("matchesPerFileType").getInteger("application"));
 

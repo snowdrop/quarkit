@@ -2,29 +2,31 @@ package dev.snowdrop.mtool.model.analyze.match;
 
 import java.util.Objects;
 
-import dev.snowdrop.mtool.model.application.BuildTool;
-
 /**
- * Match of the query {@code find application.buildtool}.
+ * Match of the query {@code find application.buildtool}: a build tool of the project.
+ * <p>
+ * As Quarkit is not started by a Maven or Gradle plugin, then the build tool
+ * is detected from the build file(s) of the project and its version from the wrapper (if available).
  *
- * @param type the build tool
+ * @param name the build tool
  * @param version the version of the build tool, from the wrapper of the project. Null when the project has no wrapper
  *        or the wrapper does not declare it
  */
-public record BuildToolMatch(BuildTool.Type type, String version) implements Match {
+public record BuildToolMatch(Type name, String version) implements Match {
+
+    public enum Type {
+        Maven,
+        Gradle
+    }
 
     static final String UNKNOWN_VERSION = "unknown";
 
     public BuildToolMatch {
-        Objects.requireNonNull(type, "type");
-    }
-
-    public static BuildToolMatch of(BuildTool buildTool) {
-        return new BuildToolMatch(buildTool.type(), buildTool.version());
+        Objects.requireNonNull(name, "name");
     }
 
     @Override
-    public String display() {
-        return type + ":" + Objects.requireNonNullElse(version, UNKNOWN_VERSION);
+    public String toString() {
+        return name + ":" + Objects.requireNonNullElse(version, UNKNOWN_VERSION);
     }
 }

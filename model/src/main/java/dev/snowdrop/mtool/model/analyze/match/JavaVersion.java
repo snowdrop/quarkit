@@ -1,4 +1,4 @@
-package dev.snowdrop.mtool.model.application;
+package dev.snowdrop.mtool.model.analyze.match;
 
 /**
  * The Java level an application compiles for, as declared by its build file.
