@@ -229,7 +229,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
                                     matches.add(new Result(
                                             query.fileType() + "-" + query.symbol(),
                                             SCANNER_TYPE,
-                                            new DependencyMatch(currentGroupId, currentArtifactId,
+                                            new DependencyMatch(currentGroupId, currentArtifactId, null,
                                                     new Location(block.file(), block.start(), block.end()))));
                                 }
 

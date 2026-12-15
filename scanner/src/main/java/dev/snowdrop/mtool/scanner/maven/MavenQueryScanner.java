@@ -3,9 +3,11 @@ package dev.snowdrop.mtool.scanner.maven;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.MavenGav;
+import dev.snowdrop.mtool.model.analyze.match.DependencyMatch;
 import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
 import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
 import dev.snowdrop.mtool.model.analyze.match.Location;
+import dev.snowdrop.mtool.model.analyze.match.Match;
 import dev.snowdrop.mtool.model.parser.Query;
 import dev.snowdrop.mtool.scanner.QueryScanner;
 import org.apache.maven.model.Dependency;
@@ -124,19 +126,13 @@ public class MavenQueryScanner implements QueryScanner {
             return javaVersionResults(config, query, pomPath);
         }
 
+        String id = query.fileType() + "-" + query.symbol();
         // No GAVs defined, so let find all the dependencies
         if (query.keyValues().isEmpty()) {
-            List<Dependency> dependencies = findDependencies(pomPath.toString());
-            dependencies.forEach(l -> {
-                var g = l.getGroupId();
-                var a = l.getArtifactId();
-                var v = l.getVersion();
-                var il = l.getLocation("");
-                var result = String.format("Dependency found: %s in file:\n %s, at line: %d and position: %d",
-                        String.format("%s:%s:%s", g, a, v), il.getSource().getLocation(), il.getLineNumber(),
-                        il.getColumnNumber());
-                results.add(new Result("", "maven", result));
-            });
+            for (Dependency d : findDependencies(pomPath.toString())) {
+                results.add(new Result(id, getScannerType(), dependencyMatch(config, pomPath,
+                        new Found(d.getGroupId(), d.getArtifactId(), d.getVersion(), d.getLocation("")))));
+            }
         } else {
             MavenGav mvnGav = getMavenGav(query.keyValues().get("gavs"));
             // Extract dependency search criteria
@@ -144,18 +140,30 @@ public class MavenQueryScanner implements QueryScanner {
             String artifactId = mvnGav.artifactId();
             String version = mvnGav.version();
 
-            Optional<InputLocation> loc = findDependencyLocation(pomPath.toString(), groupId, artifactId, version);
-            if (loc.isPresent()) {
-                InputLocation il = loc.get();
-                // The il.getSource().getModelId() returns the ID of the artifact within the model BUT not the artifact that we are looking for !
-                var result = String.format("Dependency: %s found in file:\n %s\nat line: %d and position: %d",
-                        formatGav(groupId, artifactId, version), il.getSource().getLocation(), il.getLineNumber(),
-                        il.getColumnNumber());
-                results.add(new Result("", "maven", result));
-            }
+            findDependency(pomPath.toString(), groupId, artifactId, version)
+                    .ifPresent(found -> results.add(new Result(id, getScannerType(),
+                            dependencyMatch(config, pomPath, found))));
         }
 
         return results;
+    }
+
+    /**
+     * A dependency (or the parent) found in a model: its GAV, the properties resolved, and the location of its element.
+     */
+    private record Found(String groupId, String artifactId, String version, InputLocation location) {
+    }
+
+    /**
+     * The match of a dependency: its location is the pom.xml of the project, a module, or the file name of a parent
+     * pom of the local repository; its version is unknown when it cannot be resolved.
+     */
+    private static DependencyMatch dependencyMatch(Config config, Path pomPath, Found found) {
+        String version = found.version() == null || found.version().isBlank() || found.version().contains("${")
+                ? Match.UNKNOWN
+                : found.version();
+        return new DependencyMatch(found.groupId(), found.artifactId(), version,
+                location(config, pomPath, found.location()));
     }
 
     /**
@@ -330,13 +338,12 @@ public class MavenQueryScanner implements QueryScanner {
         return dependencies;
     }
 
-    public Optional<InputLocation> findDependencyLocation(String pomPath, String groupId, String artifactId,
-            String version) {
+    private Optional<Found> findDependency(String pomPath, String groupId, String artifactId, String version) {
         modelBuilder = new DefaultModelBuilderFactory().newInstance();
         ModelBuildingResult result = buildModel(pomPath);
 
         // First try with effective model (current behavior)
-        Optional<InputLocation> location = searchDependency(result.getEffectiveModel(), pomPath, groupId, artifactId,
+        Optional<Found> location = searchDependency(result.getEffectiveModel(), pomPath, groupId, artifactId,
                 version, true);
 
         // If not found with effective model, try with raw model to BOM's case
@@ -347,7 +354,7 @@ public class MavenQueryScanner implements QueryScanner {
         return location;
     }
 
-    public Optional<InputLocation> searchDependency(Model model, String pomPath, String groupId, String artifactId,
+    private Optional<Found> searchDependency(Model model, String pomPath, String groupId, String artifactId,
             String version, boolean isEffectiveModel) {
 
         if (model.getDependencies() != null) {
@@ -361,7 +368,7 @@ public class MavenQueryScanner implements QueryScanner {
                 logger.debugf("Dep artifactId location: %s", dep.get().getLocation("artifactId"));
                 logger.debugf("Dep version location: %s", dep.get().getLocation("version"));
                 logger.debugf("Dep location: %s", dep.get().getLocation(""));
-                return Optional.ofNullable(dep.get().getLocation(""));
+                return Optional.of(found(dep.get(), model, isEffectiveModel));
             }
         }
 
@@ -371,7 +378,7 @@ public class MavenQueryScanner implements QueryScanner {
 
             if (dep.isPresent()) {
                 // Found it!
-                return Optional.ofNullable(dep.get().getLocation(""));
+                return Optional.of(found(dep.get(), model, isEffectiveModel));
             }
         }
 
@@ -386,7 +393,8 @@ public class MavenQueryScanner implements QueryScanner {
             } else {
                 // GAV is defined part of the pom parent section
                 if (matchesGav(p, groupId, artifactId, version, model, isEffectiveModel)) {
-                    return Optional.ofNullable(p.getLocation(""));
+                    return Optional.of(new Found(p.getGroupId(), p.getArtifactId(),
+                            isEffectiveModel ? p.getVersion() : resolveProperty(p.getVersion(), model), p.getLocation("")));
                 } else {
                     return Optional.empty();
                 }
@@ -394,6 +402,15 @@ public class MavenQueryScanner implements QueryScanner {
         }
 
         return Optional.empty();
+    }
+
+    /**
+     * The dependency found: in a raw model, its properties are resolved from the model.
+     */
+    private Found found(Dependency d, Model model, boolean isEffectiveModel) {
+        return isEffectiveModel ? new Found(d.getGroupId(), d.getArtifactId(), d.getVersion(), d.getLocation(""))
+                : new Found(resolveProperty(d.getGroupId(), model), resolveProperty(d.getArtifactId(), model),
+                        resolveProperty(d.getVersion(), model), d.getLocation(""));
     }
 
     /**

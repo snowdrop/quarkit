@@ -104,8 +104,8 @@ class TreeSitterMatchTest {
                 </project>
                 """);
         List<DependencyMatch> matches = query(DependencyMatch.class, "pom", "dependency", "find all", Map.of());
-        // The block spans several lines: its start and end, without text
-        assertEquals(List.of(new DependencyMatch("org.springframework.boot", "spring-boot-starter-web",
+        // The block spans several lines: its start and end, without text. The version is not read
+        assertEquals(List.of(new DependencyMatch("org.springframework.boot", "spring-boot-starter-web", null,
                 new Location("pom.xml", new Position(3, 5), new Position(6, 18)))), matches);
         assertEquals("pom.xml:3:5 | org.springframework.boot:spring-boot-starter-web", matches.get(0).toString());
     }
