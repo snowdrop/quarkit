@@ -1061,13 +1061,17 @@ public class McpToolsTest {
         // Check query result: application
         JsonObject query = report.getJsonArray("queries").getJsonObject(0);
         assertEquals("application", query.getString("scanner"));
-        assertEquals("spring-boot:3.5.9 | build.gradle:3 | plugin org.springframework.boot:3.5.9",
-                query.getJsonArray("matches").getJsonObject(0).getString("result"), report.toString());
+        JsonObject framework = query.getJsonArray("matches").getJsonObject(0).getJsonObject("result");
+        assertEquals("spring-boot", framework.getString("name"), report.toString());
+        assertEquals("3.5.9", framework.getString("version"));
+        assertEquals("build.gradle", framework.getJsonObject("location").getString("file"));
+        assertEquals(3, framework.getJsonObject("location").getJsonObject("start").getInteger("line"));
+        assertEquals("plugin org.springframework.boot:3.5.9", framework.getString("description"));
 
         // Check query result: No Java level declared in the build.gradle
         JsonObject javaVersion = report.getJsonArray("queries").getJsonObject(1);
         JsonObject javaVersionMatch = javaVersion.getJsonArray("matches").getJsonObject(0).getJsonObject("result");
-        assertTrue(javaVersionMatch.getValue("version") == null, report.toString());
+        assertEquals("unknown", javaVersionMatch.getString("version"), report.toString());
         // Not set: the location is only the build file
         assertEquals("build.gradle", javaVersionMatch.getJsonObject("location").getString("file"));
         assertTrue(!javaVersionMatch.getJsonObject("location").containsKey("start"), report.toString());

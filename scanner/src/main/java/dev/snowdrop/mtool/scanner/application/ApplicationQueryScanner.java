@@ -3,13 +3,13 @@ package dev.snowdrop.mtool.scanner.application;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.ScannerType;
 import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
+import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
 import dev.snowdrop.mtool.model.parser.Query;
 import dev.snowdrop.mtool.scanner.QueryScanner;
 import dev.snowdrop.mtool.scanner.maven.FrameworkDetector;
@@ -47,7 +47,6 @@ public class ApplicationQueryScanner implements QueryScanner {
     static final String FRAMEWORK = "framework";
     static final String FRAMEWORK_VERSION = "framework.version";
     static final String JAVA_VERSION = "java.version";
-    static final String UNKNOWN_VERSION = "unknown";
 
     private final MavenQueryScanner mavenScanner;
 
@@ -113,7 +112,7 @@ public class ApplicationQueryScanner implements QueryScanner {
                 }
                 case Gradle -> {
                     JavaVersionMatch javaVersion = GradleJavaVersionDetector.detect(Path.of(config.appPath()));
-                    String version = Objects.requireNonNullElse(javaVersion.version(), UNKNOWN_VERSION);
+                    String version = javaVersion.version();
                     if (expected == null || expected.isBlank() || version.equals(JavaVersionMatch.normalize(expected))) {
                         results.add(new Result(id, getScannerType(), javaVersion));
                     }
@@ -144,15 +143,11 @@ public class ApplicationQueryScanner implements QueryScanner {
                 }
                 case Gradle -> {
                     GradleFrameworkDetector detector = GradleFrameworkDetector.read(Path.of(config.appPath()));
-                    List<GradleFrameworkDetector.Framework> frameworks = framework == null ? detector.detect()
+                    List<FrameworkMatch> frameworks = framework == null ? detector.detect()
                             : detector.detect(framework).map(List::of).orElse(List.of());
                     boolean withVersion = FRAMEWORK_VERSION.equals(query.symbol());
-                    for (GradleFrameworkDetector.Framework f : frameworks) {
-                        String value = withVersion
-                                ? f.name() + ":" + Objects.requireNonNullElse(f.version(), UNKNOWN_VERSION)
-                                : f.name();
-                        results.add(new Result(id, getScannerType(),
-                                String.format("%s | %s | %s", value, f.location(), f.declaration())));
+                    for (FrameworkMatch f : frameworks) {
+                        results.add(new Result(id, getScannerType(), FrameworkDetector.forQuery(f, withVersion)));
                     }
                 }
             }

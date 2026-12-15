@@ -1,0 +1,63 @@
+package dev.snowdrop.mtool.scanner.match;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.snowdrop.mtool.model.analyze.Result;
+import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
+import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
+import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
+import dev.snowdrop.mtool.model.analyze.match.Location;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+/**
+ * The JSON of the matches, as written in the MCP report: a field which does not apply to the query is left out, a
+ * value which is not found is "unknown".
+ */
+class MatchJsonTest {
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    private JsonNode json(Object match) throws Exception {
+        return mapper.readTree(mapper.writeValueAsString(new Result("id", "maven", match))).get("result");
+    }
+
+    @Test
+    void frameworkVersionNotAsked() throws Exception {
+        // find application.framework: no version field
+        JsonNode json = json(new FrameworkMatch("spring-boot", null, Location.of("pom.xml", 4, 11), "parent ..."));
+        assertFalse(json.has("version"), json.toString());
+        assertEquals("spring-boot", json.get("name").asText());
+    }
+
+    @Test
+    void frameworkVersionNotFound() throws Exception {
+        // find application.framework.version, version not found
+        JsonNode json = json(new FrameworkMatch("quarkus", "unknown", Location.of("pom.xml", 13, 19), "BOM ..."));
+        assertEquals("unknown", json.get("version").asText());
+    }
+
+    @Test
+    void buildToolVersionNotFound() throws Exception {
+        // No wrapper: the detector gives a null version, the match "unknown"
+        JsonNode json = json(new BuildToolMatch(BuildToolMatch.Type.Maven, null));
+        assertEquals("{\"name\":\"Maven\",\"version\":\"unknown\"}", json.toString());
+    }
+
+    @Test
+    void javaVersionNotFound() throws Exception {
+        JsonNode json = json(new JavaVersionMatch(null, Location.of("pom.xml"), "not set (Maven default)"));
+        assertEquals("unknown", json.get("version").asText());
+    }
+
+    @Test
+    void locationWithoutPosition() throws Exception {
+        // Only the file: no start/end fields; the line without column: no column field
+        assertEquals("{\"file\":\"build.gradle\"}",
+                json(new FrameworkMatch("spring", null, Location.of("build.gradle"), "d")).get("location").toString());
+        assertEquals("{\"file\":\"build.gradle\",\"start\":{\"line\":3}}",
+                json(new FrameworkMatch("spring", null, Location.of("build.gradle", 3), "d")).get("location").toString());
+    }
+}

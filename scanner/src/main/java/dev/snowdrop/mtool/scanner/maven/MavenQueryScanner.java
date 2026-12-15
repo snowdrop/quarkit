@@ -3,6 +3,7 @@ package dev.snowdrop.mtool.scanner.maven;
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.MavenGav;
+import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
 import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
 import dev.snowdrop.mtool.model.analyze.match.Location;
 import dev.snowdrop.mtool.model.parser.Query;
@@ -43,7 +44,6 @@ public class MavenQueryScanner implements QueryScanner {
     static final String FRAMEWORK = "framework";
     static final String FRAMEWORK_VERSION = "framework.version";
     static final String JAVA_VERSION = "java.version";
-    static final String UNKNOWN_VERSION = "unknown";
 
     private ModelBuilder modelBuilder = null;
     private final Path localRepository;
@@ -172,10 +172,11 @@ public class MavenQueryScanner implements QueryScanner {
         if (rawModel.isEmpty()) {
             return List.of();
         }
-        FrameworkDetector detector = new FrameworkDetector(rawModel.get(), buildEffectiveModel(pomPath).orElse(null));
+        FrameworkDetector detector = new FrameworkDetector(rawModel.get(), buildEffectiveModel(pomPath).orElse(null),
+                l -> location(config, pomPath, l));
 
         String name = query.keyValues().get("name");
-        List<FrameworkDetector.Framework> frameworks;
+        List<FrameworkMatch> frameworks;
         if (name == null || name.isBlank()) {
             frameworks = detector.detect();
         } else {
@@ -187,15 +188,9 @@ public class MavenQueryScanner implements QueryScanner {
 
         boolean withVersion = query.symbol().equals(FRAMEWORK_VERSION);
         List<Result> results = new ArrayList<>();
-        for (FrameworkDetector.Framework f : frameworks) {
-            String framework = withVersion ? f.name() + ":" + Objects.requireNonNullElse(f.version(), UNKNOWN_VERSION)
-                    : f.name();
-            // The frameworks still show the line only: they do not have a Match yet
-            Location location = location(config, pomPath, f.location());
-            String line = location.start() == null ? location.file()
-                    : location.file() + ":" + location.start().line();
-            String result = String.format("%s | %s | %s", framework, line, f.declaration());
-            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(), result));
+        for (FrameworkMatch f : frameworks) {
+            results.add(new Result(query.fileType() + "-" + query.symbol(), getScannerType(),
+                    FrameworkDetector.forQuery(f, withVersion)));
         }
         return results;
     }
@@ -224,7 +219,7 @@ public class MavenQueryScanner implements QueryScanner {
         JavaVersionMatch javaVersion = new JavaVersionDetector(lineage, effectiveModel,
                 l -> location(config, pomPath, l), relative(config, pomPath)).detect();
 
-        String version = Objects.requireNonNullElse(javaVersion.version(), UNKNOWN_VERSION);
+        String version = javaVersion.version();
         String expected = query.keyValues().get("version");
         if (expected != null && !expected.isBlank() && !version.equals(JavaVersionMatch.normalize(expected))) {
             return List.of();

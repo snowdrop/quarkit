@@ -9,8 +9,8 @@ import java.util.Objects;
  * is detected from the build file(s) of the project and its version from the wrapper (if available).
  *
  * @param name the build tool
- * @param version the version of the build tool, from the wrapper of the project. Null when the project has no wrapper
- *        or the wrapper does not declare it
+ * @param version the version of the build tool, from the wrapper of the project. {@link Match#UNKNOWN} when the
+ *        project has no wrapper or the wrapper does not declare it (null is replaced by {@link Match#UNKNOWN})
  */
 public record BuildToolMatch(Type name, String version) implements Match {
 
@@ -19,14 +19,13 @@ public record BuildToolMatch(Type name, String version) implements Match {
         Gradle
     }
 
-    static final String UNKNOWN_VERSION = "unknown";
-
     public BuildToolMatch {
         Objects.requireNonNull(name, "name");
+        version = Objects.requireNonNullElse(version, UNKNOWN);
     }
 
     @Override
     public String toString() {
-        return name + ":" + Objects.requireNonNullElse(version, UNKNOWN_VERSION);
+        return name + ":" + version;
     }
 }

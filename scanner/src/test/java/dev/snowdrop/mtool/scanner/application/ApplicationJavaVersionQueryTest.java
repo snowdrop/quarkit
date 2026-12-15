@@ -11,6 +11,7 @@ import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.Result;
 import dev.snowdrop.mtool.model.analyze.match.JavaVersionMatch;
 import dev.snowdrop.mtool.model.analyze.match.Location;
+import dev.snowdrop.mtool.model.analyze.match.Match;
 import dev.snowdrop.mtool.model.analyze.match.Position;
 import dev.snowdrop.mtool.model.parser.Query;
 import dev.snowdrop.mtool.scanner.ScannerSpiRegistry;
@@ -384,7 +385,7 @@ class ApplicationJavaVersionQueryTest {
         JavaVersionMatch notSet = assertInstanceOf(JavaVersionMatch.class,
                 scanner.scansCodeFor(config(), JAVA_VERSION).get(0).result());
         assertEquals(Location.of("build.gradle"), notSet.location());
-        assertNull(notSet.version());
+        assertEquals(Match.UNKNOWN, notSet.version());
     }
 
     private Config config() {

@@ -83,8 +83,8 @@ class ApplicationQueryScannerTest {
     @Test
     void mavenWithoutWrapper() throws IOException {
         write("pom.xml", "<project/>");
-        assertEquals(List.of(match(BuildToolMatch.Type.Maven, null)), query(BUILD_TOOL));
-        assertEquals(List.of(new BuildToolMatch(BuildToolMatch.Type.Maven, null)), BuildToolDetector.detect(app));
+        assertEquals(List.of(match(BuildToolMatch.Type.Maven, Match.UNKNOWN)), query(BUILD_TOOL));
+        assertEquals(List.of(new BuildToolMatch(BuildToolMatch.Type.Maven, Match.UNKNOWN)), BuildToolDetector.detect(app));
     }
 
     @Test
@@ -107,7 +107,7 @@ class ApplicationQueryScannerTest {
         // The root of a multi-project build may only have the settings file
         write("settings.gradle", "include 'api', 'service'");
         write("api/build.gradle", "plugins { id 'java' }");
-        assertEquals(List.of(match(BuildToolMatch.Type.Gradle, null)), query(BUILD_TOOL));
+        assertEquals(List.of(match(BuildToolMatch.Type.Gradle, Match.UNKNOWN)), query(BUILD_TOOL));
     }
 
     @Test
@@ -116,7 +116,7 @@ class ApplicationQueryScannerTest {
         write("pom.xml", "<project/>");
         write("build.gradle", "plugins { id 'java' }");
         mavenWrapper("3.9.9");
-        assertEquals(List.of(match(BuildToolMatch.Type.Maven, "3.9.9"), match(BuildToolMatch.Type.Gradle, null)),
+        assertEquals(List.of(match(BuildToolMatch.Type.Maven, "3.9.9"), match(BuildToolMatch.Type.Gradle, Match.UNKNOWN)),
                 query(BUILD_TOOL));
     }
 
@@ -125,9 +125,9 @@ class ApplicationQueryScannerTest {
         write("pom.xml", "<project/>");
         write("build.gradle", "plugins { id 'java' }");
         // Case-insensitive
-        assertEquals(List.of(match(BuildToolMatch.Type.Gradle, null)),
+        assertEquals(List.of(match(BuildToolMatch.Type.Gradle, Match.UNKNOWN)),
                 query(new Query("application", "buildtool", "find", Map.of("name", "gradle"))));
-        assertEquals(List.of(match(BuildToolMatch.Type.Maven, null)),
+        assertEquals(List.of(match(BuildToolMatch.Type.Maven, Match.UNKNOWN)),
                 query(new Query("application", "buildtool", "find", Map.of("name", "Maven"))));
         assertEquals(List.of(), query(new Query("application", "buildtool", "find", Map.of("name", "bazel"))));
     }
@@ -136,7 +136,9 @@ class ApplicationQueryScannerTest {
     void textForm() {
         // The text form used by the CLI table, as before the typed match
         assertEquals("Maven:3.9.4", match(BuildToolMatch.Type.Maven, "3.9.4").toString());
-        assertEquals("Gradle:unknown", match(BuildToolMatch.Type.Gradle, null).toString());
+        assertEquals("Gradle:unknown", match(BuildToolMatch.Type.Gradle, Match.UNKNOWN).toString());
+        // A null version is unknown
+        assertEquals(match(BuildToolMatch.Type.Gradle, Match.UNKNOWN), match(BuildToolMatch.Type.Gradle, null));
     }
 
     @Test
@@ -155,7 +157,7 @@ class ApplicationQueryScannerTest {
     void wrapperWithoutVersion() throws IOException {
         write("pom.xml", "<project/>");
         write(".mvn/wrapper/maven-wrapper.properties", "wrapperVersion=3.3.2\n");
-        assertEquals(List.of(match(BuildToolMatch.Type.Maven, null)), query(BUILD_TOOL));
+        assertEquals(List.of(match(BuildToolMatch.Type.Maven, Match.UNKNOWN)), query(BUILD_TOOL));
     }
 
     @Test
