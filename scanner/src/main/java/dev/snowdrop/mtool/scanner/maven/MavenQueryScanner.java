@@ -528,20 +528,4 @@ public class MavenQueryScanner implements QueryScanner {
         return resolved;
     }
 
-    public String formatGav(String groupId, String artifactId, String version) {
-        if (groupId == null || artifactId == null) {
-            throw new IllegalArgumentException("GroupId and ArtifactId cannot be null.");
-        }
-
-        List<String> parts = new ArrayList<>();
-        parts.add(groupId);
-        parts.add(artifactId);
-
-        if (version != null && !version.isEmpty()) {
-            parts.add(version);
-        }
-
-        return String.join(":", parts);
-    }
-
 }

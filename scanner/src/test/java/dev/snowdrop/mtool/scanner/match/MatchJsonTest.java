@@ -3,6 +3,7 @@ package dev.snowdrop.mtool.scanner.match;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.snowdrop.mtool.model.analyze.Result;
+import dev.snowdrop.mtool.model.analyze.match.Match;
 import dev.snowdrop.mtool.model.analyze.match.BuildToolMatch;
 import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
 import dev.snowdrop.mtool.model.analyze.match.FrameworkMatch;
@@ -22,7 +23,7 @@ class MatchJsonTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private JsonNode json(Object match) throws Exception {
+    private JsonNode json(Match match) throws Exception {
         return mapper.readTree(mapper.writeValueAsString(new Result("id", "maven", match))).get("result");
     }
 

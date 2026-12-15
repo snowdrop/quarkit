@@ -271,45 +271,12 @@ public class ResultsService {
     }
 
     private static String formatResultEntry(Result result) {
-        if (result.result() instanceof RecipeMatch match) {
-            return String.format("Find '%s' in file: %s using the recipe: \"%s\"", match.location().text(),
-                    match.location().file(), match.recipe());
-        }
-        if (result.result() instanceof Match match) {
-            return match.toString();
-        }
-        switch (result.scannerType()) {
-            case "openrewrite":
-                return formatRewrite(result);
-            case "maven", "file-search", "treesitter":
-                return result.result().toString();
-            default:
-                return "";
-        }
-    }
-
-    /**
-     * Get and format the Match result string using the new format defined part of the DataTable SearchResults:
-     * sourcePath | result | description | recipe
-     * <p>
-     * where
-     * <p>
-     * sourcePath: The source path of the file with the search result markers present.
-     * recipe: The recipe that added the Search marker.
-     * result: The trimmed printed tree of the LST element that the marker is attached to.
-     * <p>
-     * Remark: We don't show the following fields:
-     * afterSourcePath: A recipe may modify the source path. This is the path after the run. null when a source file was deleted
-     * during the run.
-     * description: The content of the description of the marker.
-     *
-     * @param match - the Match result to format
-     * @return the formated match result string
-     */
-    private static String formatRewrite(Result result) {
-        String matchResult = (String) result.result();
-        String[] parts = matchResult.split("\\|");
-        return String.format("Find '%s' in file: %s using the recipe: \"%s\"", parts[1], parts[0], parts[2]);
+        return switch (result.result()) {
+            case null -> "";
+            case RecipeMatch match -> String.format("Find '%s' in file: %s using the recipe: \"%s\"",
+                    match.location().text(), match.location().file(), match.recipe());
+            case Match match -> match.toString();
+        };
     }
 
     public void exportAsJson(Config config, Map<String, MigrationTask> tasks) {
