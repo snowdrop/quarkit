@@ -30,28 +30,55 @@ class OpenRewriteMatchTest {
 
     @Test
     void annotationWithoutArgument() {
-        assertEquals(new AnnotationMatch("Controller", Map.of(), new Location(JAVA, null, null, "@Controller", null)),
-                OpenRewriteQueryScanner.annotation(" @Controller ", Location.of(JAVA)));
+        assertEquals(new AnnotationMatch("Controller", null, Map.of(), new Location(JAVA, null, null, "@Controller", null)),
+                OpenRewriteQueryScanner.annotation(" @Controller ", Location.of(JAVA), null));
         // Written with its FQN: the simple name, as the treesitter scanner
         assertEquals("Controller", OpenRewriteQueryScanner
-                .annotation("@org.springframework.stereotype.Controller", Location.of(JAVA)).name());
+                .annotation("@org.springframework.stereotype.Controller", Location.of(JAVA), null).name());
+    }
+
+    @Test
+    void annotationFqn() {
+        // Written with its FQN
+        assertEquals("org.springframework.stereotype.Controller", OpenRewriteQueryScanner
+                .annotation("@org.springframework.stereotype.Controller", Location.of(JAVA), "Controller").fqn());
+        // The pattern of FindAnnotations is a FQN: the annotations found are of this type
+        assertEquals("jakarta.persistence.Table", OpenRewriteQueryScanner
+                .annotation("@Table(name = \"tasks\")", Location.of(JAVA), "@jakarta.persistence.Table").fqn());
+        // A simple name, or a wildcard: unknown
+        assertEquals(null, OpenRewriteQueryScanner.annotation("@Table", Location.of(JAVA), "Table").fqn());
+        assertEquals(null,
+                OpenRewriteQueryScanner.annotation("@Table", Location.of(JAVA), "@jakarta.persistence.*").fqn());
+        // java.lang
+        assertEquals("java.lang.Override",
+                OpenRewriteQueryScanner.annotation("@Override", Location.of(JAVA), null).fqn());
+    }
+
+    @Test
+    void patternFqn() {
+        assertEquals("jakarta.persistence.Entity", OpenRewriteQueryScanner.patternFqn("@jakarta.persistence.Entity"));
+        assertEquals("jakarta.persistence.Table",
+                OpenRewriteQueryScanner.patternFqn("@jakarta.persistence.Table(name = \"tasks\")"));
+        assertEquals(null, OpenRewriteQueryScanner.patternFqn("Entity"));
+        assertEquals(null, OpenRewriteQueryScanner.patternFqn("@jakarta..*"));
+        assertEquals(null, OpenRewriteQueryScanner.patternFqn(null));
     }
 
     @Test
     void annotationArguments() {
         // The single value is the argument "value", the values are kept as written (as the treesitter scanner)
         assertEquals(Map.of("value", "\"/api\""),
-                OpenRewriteQueryScanner.annotation("@Path(\"/api\")", Location.of(JAVA)).arguments());
+                OpenRewriteQueryScanner.annotation("@Path(\"/api\")", Location.of(JAVA), null).arguments());
         AnnotationMatch table = OpenRewriteQueryScanner.annotation(
                 "@Table(name = \"tasks\", uniqueConstraints = {@UniqueConstraint(columnNames = {\"a\", \"b\"})})",
-                Location.of(JAVA));
+                Location.of(JAVA), null);
         assertEquals("Table", table.name());
         assertEquals(List.of("name", "uniqueConstraints"), List.copyOf(table.arguments().keySet()));
         assertEquals("\"tasks\"", table.getArgument("name"));
         assertEquals("{@UniqueConstraint(columnNames = {\"a\", \"b\"})}", table.getArgument("uniqueConstraints"));
         // A comma or '=' in a string does not split
         assertEquals(Map.of("value", "\"a, b=c\""),
-                OpenRewriteQueryScanner.annotation("@Query(\"a, b=c\")", Location.of(JAVA)).arguments());
+                OpenRewriteQueryScanner.annotation("@Query(\"a, b=c\")", Location.of(JAVA), null).arguments());
     }
 
     @Test

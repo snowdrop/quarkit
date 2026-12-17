@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
@@ -109,11 +110,62 @@ class TreeSitterMatchTest {
                 """);
         List<AnnotationMatch> matches = query(AnnotationMatch.class, "java", "annotation", "find",
                 Map.of("name", "Table"));
-        assertEquals(List.of(new AnnotationMatch("Table", Map.of("name", "\"tasks\""),
+        assertEquals(List.of(new AnnotationMatch("Table", null, Map.of("name", "\"tasks\""),
                 new Location(JAVA, new Position(3, 1), new Position(3, 23), "@Table(name = \"tasks\")",
                         "@Table(name = \"tasks\")"))),
                 matches);
         assertEquals(JAVA + ":3:1 | @Table{name=\"tasks\"}", matches.get(0).toString());
+    }
+
+    @Test
+    void annotationFqnTellsJakartaFromJavax() throws IOException {
+        // The same simple name, two packages: the FQN comes from the import of each file
+        write("src/main/java/demo/A.java", "package demo;\n\nimport javax.persistence.Entity;\n\n@Entity\nclass A {}\n");
+        write("src/main/java/demo/B.java", "package demo;\n\nimport jakarta.persistence.Entity;\n\n@Entity\nclass B {}\n");
+        Map<String, String> fqnByFile = query(AnnotationMatch.class, "java", "annotation", "find",
+                Map.of("name", "Entity")).stream()
+                .collect(Collectors.toMap(m -> m.location().file(), AnnotationMatch::fqn));
+        assertEquals(Map.of("src/main/java/demo/A.java", "javax.persistence.Entity", "src/main/java/demo/B.java",
+                "jakarta.persistence.Entity"), fqnByFile);
+    }
+
+    @Test
+    void annotationFqn() throws IOException {
+        write(JAVA, """
+                package demo;
+
+                import demo.api.Outer;
+                import jakarta.persistence.*;
+
+                @jakarta.persistence.Table
+                @Column
+                @Outer.Inner
+                @Local
+                class Hello {
+                    @Override
+                    public String toString() { return ""; }
+                }
+                """);
+        Map<String, String> fqnByName = new java.util.LinkedHashMap<>();
+        query(AnnotationMatch.class, "java", "annotation", "find all", Map.of())
+                .forEach(m -> fqnByName.put(m.name(), m.fqn()));
+        Map<String, String> expected = new java.util.LinkedHashMap<>();
+        expected.put("Table", "jakarta.persistence.Table"); // written with its FQN
+        expected.put("Column", null); // imported with a wildcard: several packages could match
+        expected.put("Inner", "demo.api.Outer.Inner"); // nested in an imported annotation
+        expected.put("Local", null); // of the same package, without import
+        expected.put("Override", "java.lang.Override"); // java.lang, without import
+        assertEquals(expected, fqnByName);
+    }
+
+    @Test
+    void annotationFqnOfTheQuery() throws IOException {
+        // Imported with a wildcard, but the query is a FQN: the filter keeps only the annotations of this type
+        write(JAVA, "package demo;\n\nimport jakarta.persistence.*;\n\n@Entity\nclass Hello {}\n");
+        List<AnnotationMatch> matches = query(AnnotationMatch.class, "java", "annotation", "find",
+                Map.of("name", "jakarta.persistence.Entity"));
+        assertEquals(List.of("jakarta.persistence.Entity"), matches.stream().map(AnnotationMatch::fqn).toList());
+        assertEquals(JAVA + ":5:1 | @jakarta.persistence.Entity", matches.get(0).toString());
     }
 
     @Test

@@ -54,7 +54,7 @@ class ResultsServiceTest {
     @Test
     void generateScanDataTableSingleTreeSitterResult() {
         ResultsService service = new ResultsService();
-        AnnotationMatch match = new AnnotationMatch("Controller", Map.of(),
+        AnnotationMatch match = new AnnotationMatch("Controller", "org.springframework.stereotype.Controller", Map.of(),
                 Location.of("src/main/java/Foo.java", 1, 1));
         Result r = new Result("java-annotation", "treesitter", match);
 

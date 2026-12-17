@@ -158,7 +158,11 @@ class CodeScannerServiceTest {
 
     }
 
+    private static String simpleName(String fqn) {
+        return fqn.substring(fqn.lastIndexOf('.') + 1);
+    }
+
     private static AnnotationMatch annotation(String name, int line) {
-        return new AnnotationMatch(name, Map.of(), Location.of("src/main/java/Demo.java", line));
+        return new AnnotationMatch(simpleName(name), name, Map.of(), Location.of("src/main/java/Demo.java", line));
     }
 }

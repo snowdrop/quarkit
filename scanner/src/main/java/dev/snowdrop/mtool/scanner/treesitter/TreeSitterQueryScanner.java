@@ -1,6 +1,7 @@
 package dev.snowdrop.mtool.scanner.treesitter;
 
 import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
+import dev.snowdrop.mtool.scanner.utils.JavaNames;
 import dev.snowdrop.mtool.model.analyze.match.DependencyMatch;
 import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
 import dev.snowdrop.mtool.model.analyze.match.JavaTypeMatch;
@@ -31,6 +32,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -161,7 +163,8 @@ public class TreeSitterQueryScanner implements QueryScanner {
                 String source = Files.readString(javaFile);
 
                 try (TreeSitterTree tree = parser.parseString(source)) {
-                    ValueFilter.FileContext file = filter.needsFileContext()
+                    // The imports also resolve the FQN of the annotations found
+                    ValueFilter.FileContext file = filter.needsFileContext() || "annotation".equals(query.symbol())
                             ? ValueFilter.FileContext.of(tree.rootNode(), source)
                             : null;
                     List<TreeSitterQueryResult> results = tsQuery.exec(tree.rootNode(), source).stream()
@@ -173,7 +176,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
                                 config.appPath(), javaFile));
                     } else if ("annotation".equals(query.symbol())) {
                         matches.addAll(generateAnnotationMatches(results, query, source, sourceBytes, config.appPath(),
-                                javaFile));
+                                javaFile, file, filter.annotationFqn()));
                     } else {
                         matches.addAll(generateMatchesFromResults(results, query, sourceBytes, config.appPath(), javaFile));
                     }
@@ -268,7 +271,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
     }
 
     private List<Result> generateAnnotationMatches(List<TreeSitterQueryResult> results, Query query, String source,
-            byte[] sourceBytes, String appPath, Path filePath) {
+            byte[] sourceBytes, String appPath, Path filePath, ValueFilter.FileContext file, String queryFqn) {
         List<Result> matches = new ArrayList<>();
         String relativePath = Paths.get(appPath).relativize(filePath).toString();
 
@@ -276,15 +279,26 @@ public class TreeSitterQueryScanner implements QueryScanner {
             matches.add(new Result(
                     query.fileType() + "-" + query.symbol(),
                     SCANNER_TYPE,
-                    parseAnnotationNode(result.node(), source, location(relativePath, result.node(), sourceBytes))));
+                    parseAnnotationNode(result.node(), source, file, queryFqn,
+                            location(relativePath, result.node(), sourceBytes))));
         }
         return matches;
     }
 
-    private AnnotationMatch parseAnnotationNode(TreeSitterNode node, String source, Location location) {
+    /**
+     * @param queryFqn the FQN of the query value, e.g. {@code find java.annotation is 'jakarta.persistence.Entity'}:
+     *        the filter only keeps the annotations of this type, also when the file imports its package with a
+     *        wildcard; null when the query value is a simple name
+     */
+    private AnnotationMatch parseAnnotationNode(TreeSitterNode node, String source, ValueFilter.FileContext file,
+            String queryFqn, Location location) {
         // The simple name, also for an annotation written with its FQN (a scoped_identifier)
         String writtenName = ValueFilter.annotationName(node, source);
         String annotationName = writtenName == null ? "" : ValueFilter.simpleName(writtenName);
+        String fqn = JavaNames.qualifyAnnotation(writtenName, file.imports());
+        if (fqn == null) {
+            fqn = queryFqn;
+        }
         Map<String, String> arguments = new LinkedHashMap<>();
 
         for (int i = 0; i < node.namedChildCount(); i++) {
@@ -294,7 +308,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
             }
         }
 
-        return new AnnotationMatch(annotationName, arguments, location);
+        return new AnnotationMatch(annotationName, fqn, arguments, location);
     }
 
     private void extractArguments(TreeSitterNode argListNode, String source, Map<String, String> arguments) {
@@ -360,7 +374,7 @@ public class TreeSitterQueryScanner implements QueryScanner {
      * The FQN of a type name written in the file when the file imports it, otherwise the name as written.
      */
     private static String resolve(String name, ValueFilter.FileContext file) {
-        return file.imports().stream().filter(i -> i.endsWith("." + name)).findFirst().orElse(name);
+        return Objects.requireNonNullElse(JavaNames.qualify(name, file.imports()), name);
     }
 
     private List<Result> generateMatchesFromResults(List<TreeSitterQueryResult> results, Query query, byte[] sourceBytes,

@@ -2,6 +2,7 @@ package dev.snowdrop.mtool.scanner.openrewrite;
 
 import dev.snowdrop.mtool.model.analyze.Config;
 import dev.snowdrop.mtool.model.analyze.match.AnnotationMatch;
+import dev.snowdrop.mtool.scanner.utils.JavaNames;
 import dev.snowdrop.mtool.model.analyze.match.FileContentMatch;
 import dev.snowdrop.mtool.model.analyze.match.JavaTypeMatch;
 import dev.snowdrop.mtool.model.analyze.match.Match;
@@ -127,7 +128,7 @@ public class OpenRewriteQueryScanner implements QueryScanner {
         if ("org.openrewrite.java.search.FindClassHierarchy".equals(fqName)) {
             results = extractClassHierarchyResults(run, fqName, id);
         } else {
-            results = extractSearchResults(run, fqName, id);
+            results = extractSearchResults(run, fqName, id, recipeDefinition.getFieldMappings());
         }
         return results;
     }
@@ -152,7 +153,8 @@ public class OpenRewriteQueryScanner implements QueryScanner {
         return results;
     }
 
-    private List<Result> extractSearchResults(RecipeRun run, String fqName, String id) {
+    private List<Result> extractSearchResults(RecipeRun run, String fqName, String id,
+            Map<String, String> fieldMappings) {
         List<Result> results = new ArrayList<>();
         Optional<Map.Entry<DataTable<?>, List<?>>> resultMap = run.getDataTables().entrySet().stream()
                 .filter(entry -> entry.getKey().getName().contains("SearchResults")).findFirst();
@@ -163,7 +165,8 @@ public class OpenRewriteQueryScanner implements QueryScanner {
                 // No position in the data table: the file and the text found
                 Match match = switch (fqName) {
                     case "org.openrewrite.java.search.FindAnnotations" ->
-                        annotation(row.getResult(), Location.of(row.getSourcePath()));
+                        annotation(row.getResult(), Location.of(row.getSourcePath()),
+                                fieldMappings == null ? null : fieldMappings.get("annotationPattern"));
                     case "org.openrewrite.properties.search.FindProperties" ->
                         property(row.getResult(), row.getSourcePath());
                     default -> new RecipeMatch(row.getRecipe(), blankToNull(row.getDescription()),
@@ -182,8 +185,14 @@ public class OpenRewriteQueryScanner implements QueryScanner {
      * The annotation printed by OpenRewrite, e.g. {@code @Table(name = "tasks")}: its simple name (as the treesitter
      * scanner), its arguments (the single value of {@code @Path("/api")} is the argument "value"), the printed
      * annotation as text of the location.
+     * <p>
+     * The data table has no type: the FQN is the one written in the annotation, or the FQN of the pattern of the
+     * recipe ({@code FindAnnotations} matches on the type, without meta-annotations), otherwise null.
+     *
+     * @param pattern the {@code annotationPattern} of the recipe, e.g. {@code @jakarta.persistence.Entity} or
+     *        {@code Entity}
      */
-    static AnnotationMatch annotation(String printed, Location file) {
+    static AnnotationMatch annotation(String printed, Location file, String pattern) {
         String text = printed.trim();
         int open = text.indexOf('(');
         String name = (open < 0 ? text : text.substring(0, open)).replaceFirst("^@", "").trim();
@@ -199,7 +208,25 @@ public class OpenRewriteQueryScanner implements QueryScanner {
                 }
             }
         }
-        return new AnnotationMatch(name, arguments, new Location(file.file(), null, null, text, null));
+        String fqn = JavaNames.qualifyAnnotation(open < 0 ? text : text.substring(0, open), List.of());
+        if (fqn == null) {
+            fqn = patternFqn(pattern);
+        }
+        return new AnnotationMatch(name, fqn, arguments, new Location(file.file(), null, null, text, null));
+    }
+
+    /**
+     * The FQN of an annotation pattern without wildcard, e.g. {@code @jakarta.persistence.Entity(name = "x")}, or
+     * null, e.g. {@code Entity} or {@code @jakarta.persistence.*}.
+     */
+    static String patternFqn(String pattern) {
+        if (pattern == null) {
+            return null;
+        }
+        String type = pattern.trim().replaceFirst("^@", "");
+        int open = type.indexOf('(');
+        type = (open < 0 ? type : type.substring(0, open)).trim();
+        return type.matches("[a-z_$][\\w$]*(\\.[\\w$]+)+") ? type : null;
     }
 
     /**

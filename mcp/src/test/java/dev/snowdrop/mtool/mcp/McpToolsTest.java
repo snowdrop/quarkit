@@ -503,8 +503,8 @@ public class McpToolsTest {
                 - Greeter (interface)
 
                 ## Annotations
-                - @Deprecated: 2
-                - @Override: 1
+                - @java.lang.Deprecated: 2
+                - @java.lang.Override: 1
 
                 ## Maven dependencies
                 none
@@ -1160,7 +1160,7 @@ public class McpToolsTest {
         assertTrue(markdown.contains("\n- bad: query cannot be parsed"), markdown);
         assertTrue(markdown.contains("\n- Hello (class)\n"), markdown);
         assertTrue(markdown.contains("\n- Greeter (interface)\n"), markdown);
-        assertTrue(markdown.contains("\n- @Deprecated: 2\n"), markdown);
+        assertTrue(markdown.contains("\n- @java.lang.Deprecated: 2\n"), markdown);
         assertTrue(markdown.contains("\n- server.port=8081\n"), markdown);
     }
 

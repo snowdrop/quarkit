@@ -13,7 +13,7 @@ section("Java files parsed"; [.queries[] | select(.query | startswith("java ")) 
   | .location.file] | unique | map("- \(.)")),
 section("Java classes and interfaces";
   (matches("java class all") | map("- \(text) (class)")) + (matches("java interface all") | map("- \(text) (interface)"))),
-section("Annotations"; matches("java annotation all") | map(.name) | group_by(.) | map("- @\(.[0]): \(length)")),
+section("Annotations"; matches("java annotation all") | map(.fqn // .name) | group_by(.) | map("- @\(.[0]): \(length)")),
 section("Maven dependencies"; matches("pom dependency all") | map("- \(.groupId):\(.artifactId)")),
 section("Properties"; matches("properties all") | map("- \(text)")),
 section("JSON file"; [.outputPath])

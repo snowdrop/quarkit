@@ -95,9 +95,10 @@ class MatchJsonTest {
      * {@code transform} reads the report back.
      */
     private static final List<Match> ALL_KINDS = List.of(
-            new AnnotationMatch("Table", Map.of("name", "\"tasks\""), new Location("src/main/java/demo/Task.java",
-                    new Position(7, 1), new Position(7, 23), "@Table(name = \"tasks\")", "@Table(name = \"tasks\")")),
-            new AnnotationMatch("Entity", Map.of(), Location.of("src/main/java/demo/Task.java", 6, 1)),
+            new AnnotationMatch("Table", "jakarta.persistence.Table", Map.of("name", "\"tasks\""),
+                    new Location("src/main/java/demo/Task.java",
+                            new Position(7, 1), new Position(7, 23), "@Table(name = \"tasks\")", "@Table(name = \"tasks\")")),
+            new AnnotationMatch("Entity", null, Map.of(), Location.of("src/main/java/demo/Task.java", 6, 1)),
             new BuildToolMatch(BuildToolMatch.Type.Maven, "3.9.4"),
             new BuildToolMatch(BuildToolMatch.Type.Gradle, null),
             new DependencyMatch("org.springframework", "spring-web", "6.1.0", Location.of("pom.xml", 20, 9)),

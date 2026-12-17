@@ -95,8 +95,9 @@ public class MarkdownReport implements ReportGenerator {
                 matches(queries, "java-interface").map(r -> new JavaType(text(r), "interface")))
                 .toList();
 
+        // The FQN tells jakarta.persistence.Entity from javax.persistence.Entity, the simple name when unresolved
         List<Count> annotations = matches(queries, "java-annotation")
-                .map(r -> r.path("name").asText())
+                .map(r -> r.path("fqn").asText(r.path("name").asText()))
                 .collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()))
                 .entrySet().stream()
                 .map(e -> new Count(e.getKey(), e.getValue()))
