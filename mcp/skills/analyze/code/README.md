@@ -9,10 +9,15 @@ tools must be under its `QUARKIT_ALLOWED_DIRS`.
 
 ## Ready-made scripts (`scripts/`)
 
-| Script | What it prints |
-|--------|----------------|
-| `jbang scripts/AnalyzeApp.java --project <path> [--plan <plan.yml>] [--output <report.json>] [--type json\|md\|yml]` | `status`, `precondition`, `summary`, `outputPath` of the analysis; the server saves the reports |
-| `jbang scripts/ListTools.java` | the tools of the server and their parameters (discovery) |
+The scripts are exposed as aliases of the [`jbang-catalog.json`](../../../../jbang-catalog.json) at the root of the
+project, so that they run from **any directory** (e.g. the project of the user, which doesn't contain them):
+
+| Command | What it prints |
+|---------|----------------|
+| `jbang analyze-app@snowdrop/quarkit --project <path> [--plan <plan.yml>] [--output <report.json>] [--type json\|md\|yml]` | `status`, `precondition`, `summary`, `outputPath` of the analysis; the server saves the reports (script `scripts/AnalyzeApp.java`) |
+| `jbang list-tools@snowdrop/quarkit` | the tools of the server and their parameters (discovery, script `scripts/ListTools.java`) |
+
+Inside a clone of the Quarkit project, the scripts can also be run directly: `jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java ...`.
 
 ## API (`api/`)
 
@@ -35,13 +40,13 @@ of the server; a call error (server not reachable) throws `McpClient.McpExceptio
 ## Write your own script
 
 For a question the ready-made scripts do not answer, write a JBang script in a temporary directory that uses the API
-with `//SOURCES` (absolute paths), and print only the values needed:
+with `//SOURCES` (URLs of the API: it is not in the project of the user), and print only the values needed:
 
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //JAVA 21+
-//SOURCES /path/to/quarkit/mcp/skills/analyze/code/api/McpClient.java
-//SOURCES /path/to/quarkit/mcp/skills/analyze/code/api/Quarkit.java
+//SOURCES https://raw.githubusercontent.com/snowdrop/quarkit/main/mcp/skills/analyze/code/api/McpClient.java
+//SOURCES https://raw.githubusercontent.com/snowdrop/quarkit/main/mcp/skills/analyze/code/api/Quarkit.java
 
 import com.fasterxml.jackson.databind.JsonNode;
 

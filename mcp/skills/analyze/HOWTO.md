@@ -109,8 +109,12 @@ prompt ─▶ skill scenario-1bis ─▶ Bash: jbang AnalyzeApp.java ─▶ api/
 ```
 
 For a question the script does not answer, the agent writes its own JBang script with the API (see
-[code/README.md](code/README.md)). `jbang code/scripts/ListTools.java` lists the tools of the server and their
+[code/README.md](code/README.md)). `jbang list-tools@snowdrop/quarkit` lists the tools of the server and their
 parameters, to check that the API matches them.
+
+The skill runs in the project of the user, which doesn't contain the script: it calls it through the alias
+`analyze-app` of the [jbang-catalog.json](../../../jbang-catalog.json) (`jbang analyze-app@snowdrop/quarkit ...`), which
+works from any directory.
 
 **Prerequisites**: [JBang](https://www.jbang.dev/download/) and Java 21+ on the machine of the agent, the MCP server
 running in `TERMINAL 1` (`QUARKIT_MCP_URL`, default `http://localhost:8080/mcp`), and the agent allowed to run
@@ -124,9 +128,10 @@ acp run -a claude-acp \
   -p "Analyze the application with tools. Project_path is: /path/to/quarkit/applications/spring-boot-todo-app. output_path: /path/to/quarkit/applications/reports/quarkit-analyze.json. plan: /path/to/quarkit/mcp/skills/analyze/plans/java-app-v2.yml. report_type: markdown"
 ```
 
-The script can also be run without agent:
+The script can also be run without agent, from any directory (or from a clone with
+`jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java`):
 ```shell
-jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java --project /path/to/quarkit/applications/spring-boot-todo-app \
+jbang analyze-app@snowdrop/quarkit --project /path/to/quarkit/applications/spring-boot-todo-app \
   --plan /path/to/quarkit/mcp/skills/analyze/plans/java-app-v2.yml --type md
 ```
 

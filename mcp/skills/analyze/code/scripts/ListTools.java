@@ -9,8 +9,11 @@ import com.fasterxml.jackson.databind.JsonNode;
  * that the methods of {@code api/Quarkit.java} match the tools of the server, e.g. after a new tool or parameter.
  *
  * <pre>
- * jbang mcp/skills/analyze/code/scripts/ListTools.java
+ * jbang list-tools@snowdrop/quarkit
  * </pre>
+ *
+ * {@code list-tools} is an alias of the {@code jbang-catalog.json} at the root of the Quarkit project. In a clone:
+ * {@code jbang mcp/skills/analyze/code/scripts/ListTools.java}.
  */
 public class ListTools {
 

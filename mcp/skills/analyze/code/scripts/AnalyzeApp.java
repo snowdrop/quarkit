@@ -12,9 +12,12 @@ import java.util.Map;
  * the fields the agent needs, never the matches.
  *
  * <pre>
- * jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java --project /path/to/app --plan /path/to/plan.yml \
+ * jbang analyze-app@snowdrop/quarkit --project /path/to/app --plan /path/to/plan.yml \
  *       [--output /path/to/quarkit-analyze.json] [--type json|md|yml]
  * </pre>
+ *
+ * {@code analyze-app} is an alias of the {@code jbang-catalog.json} at the root of the Quarkit project: the script runs
+ * from any directory, e.g. the project of the user. In a clone: {@code jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java}.
  *
  * Output (exit code 0), one {@code <field>: <value>} per line:
  *

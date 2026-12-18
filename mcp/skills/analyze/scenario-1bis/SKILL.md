@@ -12,10 +12,11 @@ description: "Use when user says: analyze the code, analyze the application, ana
 
 ## Instructions
 
-- Analyze the application by running the script `AnalyzeApp.java` **once**, with Bash, from the root of the git
-  project:
+- Analyze the application by running the JBang alias `analyze-app@snowdrop/quarkit` **once**, with Bash, from any
+  directory (the script is fetched from the Quarkit catalog: it is **not** in the project of the user):
   - **Don't list** the project directory to be analyzed !
-  - **Don't read** the script, the API or the plan: the usage below is all you need.
+  - **Don't search** for the script `AnalyzeApp.java`, and don't read the script, the API or the plan: the usage below
+    is all you need.
 - The MCP server, called by the script, saves the reports according to the type: JSON, YAML or Markdown:
   - **don't write** the report and don't create any file.
 
@@ -30,7 +31,7 @@ description: "Use when user says: analyze the code, analyze the application, ana
   it: the script then runs the default queries
 
 ```shell
-jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java --project /path/to/app \
+jbang analyze-app@snowdrop/quarkit --project /path/to/app \
   --plan /path/to/java-app-v2.yml --output /path/to/app/quarkit-analyze.json --type md
 ```
 
@@ -61,5 +62,5 @@ jbang mcp/skills/analyze/code/scripts/AnalyzeApp.java --project /path/to/app \
 ### Other questions
 
 Only when the user asks for something that `AnalyzeApp.java` does not print (e.g. "which frameworks and versions?"),
-read [code/README.md](../code/README.md) and write a short JBang script using the API: it prints only the values
-needed, never the whole report.
+read [code/README.md](https://github.com/snowdrop/quarkit/blob/main/mcp/skills/analyze/code/README.md) and write a
+short JBang script using the API: it prints only the values needed, never the whole report.
