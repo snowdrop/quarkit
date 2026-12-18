@@ -1,6 +1,5 @@
 package dev.snowdrop.mtool.scanner.javaparser.search;
 
-import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
 import com.github.javaparser.ast.expr.AnnotationExpr;
@@ -8,6 +7,8 @@ import com.github.javaparser.ast.expr.MarkerAnnotationExpr;
 import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.visitor.VoidVisitorAdapter;
+import dev.snowdrop.mtool.scanner.javaparser.AnnotationMatcher;
+import dev.snowdrop.mtool.scanner.javaparser.SourceParser;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -23,12 +24,12 @@ public class FindAnnotations {
     }
 
     public static List<AnnotationMatch> find(String sourceCode, String annotationPattern) {
-        CompilationUnit cu = StaticJavaParser.parse(sourceCode);
+        CompilationUnit cu = SourceParser.parse(sourceCode);
         return collectMatches(cu, annotationPattern);
     }
 
     public static List<AnnotationMatch> find(Path sourceFile, String annotationPattern) throws IOException {
-        CompilationUnit cu = StaticJavaParser.parse(sourceFile);
+        CompilationUnit cu = SourceParser.parse(sourceFile);
         return collectMatches(cu, annotationPattern);
     }
 
@@ -74,7 +75,7 @@ public class FindAnnotations {
             }
 
             private void check(AnnotationExpr annotation) {
-                if (matchesPattern(annotation.getNameAsString(), annotationPattern)) {
+                if (AnnotationMatcher.matches(annotation, annotationPattern)) {
                     String className = annotation.findAncestor(ClassOrInterfaceDeclaration.class)
                             .map(ClassOrInterfaceDeclaration::getNameAsString)
                             .orElse("<unknown>");
@@ -86,13 +87,5 @@ public class FindAnnotations {
         }, null);
 
         return matches;
-    }
-
-    private static boolean matchesPattern(String annotationName, String pattern) {
-        String clean = pattern.startsWith("@") ? pattern.substring(1) : pattern;
-        String simpleName = clean.contains(".")
-                ? clean.substring(clean.lastIndexOf('.') + 1)
-                : clean;
-        return annotationName.equals(simpleName) || annotationName.equals(clean);
     }
 }

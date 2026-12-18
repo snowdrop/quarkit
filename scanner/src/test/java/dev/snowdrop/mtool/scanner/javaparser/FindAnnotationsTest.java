@@ -192,4 +192,99 @@ class FindAnnotationsTest {
         assertThat(matches).hasSize(1);
         assertThat(matches.getFirst().enclosingClass()).isEqualTo("LegacyService");
     }
+
+    @Test
+    void findSpringTransactionalDoesNotMatchTheJakartaOne() {
+        String source = """
+                import jakarta.transaction.Transactional;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+                }
+                """;
+
+        assertThat(FindAnnotations.find(source, "@org.springframework.transaction.annotation.Transactional")).isEmpty();
+        assertThat(FindAnnotations.find(source, "@jakarta.transaction.Transactional")).hasSize(1);
+    }
+
+    @Test
+    void findTransactionalByImportAndByFullyQualifiedName() {
+        String source = """
+                import org.springframework.transaction.annotation.Transactional;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+
+                    @jakarta.transaction.Transactional
+                    public void update() {}
+                }
+                """;
+
+        List<FindAnnotations.AnnotationMatch> spring = FindAnnotations.find(source,
+                "@org.springframework.transaction.annotation.Transactional");
+        List<FindAnnotations.AnnotationMatch> jakarta = FindAnnotations.find(source, "@jakarta.transaction.Transactional");
+
+        assertThat(spring).hasSize(1);
+        assertThat(spring.getFirst().line()).isEqualTo(4);
+        assertThat(jakarta).hasSize(1);
+        assertThat(jakarta.getFirst().line()).isEqualTo(7);
+        // A simple name matches whatever the package
+        assertThat(FindAnnotations.find(source, "Transactional")).hasSize(2);
+    }
+
+    @Test
+    void findAnnotationOfAWildcardImport() {
+        String source = """
+                import org.springframework.transaction.annotation.*;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+                }
+                """;
+
+        assertThat(FindAnnotations.find(source, "@org.springframework.transaction.annotation.Transactional")).hasSize(1);
+        assertThat(FindAnnotations.find(source, "@jakarta.transaction.Transactional")).isEmpty();
+    }
+
+    @Test
+    void findAnnotationOfTheSamePackage() {
+        String source = """
+                package org.springframework.transaction.annotation;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+                }
+                """;
+
+        assertThat(FindAnnotations.find(source, "@org.springframework.transaction.annotation.Transactional")).hasSize(1);
+        assertThat(FindAnnotations.find(source, "@jakarta.transaction.Transactional")).isEmpty();
+    }
+
+    @Test
+    void findAnnotationInASourceWithRecordsAndSealedClasses() {
+        String source = """
+                public sealed interface Shape permits Circle {
+                }
+
+                @Deprecated
+                record Circle(double radius) implements Shape {
+                }
+
+                class ShapeService {
+                    Object describe(Shape shape) {
+                        return switch (shape) {
+                            case Circle c -> c.radius();
+                        };
+                    }
+                }
+                """;
+
+        List<FindAnnotations.AnnotationMatch> matches = FindAnnotations.find(source, "@java.lang.Deprecated");
+
+        assertThat(matches).hasSize(1);
+    }
 }

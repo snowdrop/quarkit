@@ -131,6 +131,32 @@ class ReplaceAnnotationTest {
                     public String hello() {
                         return "Hello";
                     }
+                }
+                """;
+
+        ReplaceAnnotation.ReplacementResult result = ReplaceAnnotation.replace(source,
+                "@org.springframework.web.bind.annotation.RequestMapping",
+                "@jakarta.ws.rs.Path(\"/hello\")");
+
+        assertThat(result.replacementCount()).isEqualTo(1);
+        assertThat(result.source()).contains("@Path(\"/hello\")");
+        assertThat(result.source()).doesNotContain("@RequestMapping");
+        assertThat(result.source()).doesNotContain("RequestMethod.GET");
+        assertThat(result.source()).contains("import jakarta.ws.rs.Path;");
+        assertThat(result.source()).doesNotContain("import org.springframework.web.bind.annotation.RequestMapping;");
+    }
+
+    @Test
+    void replacementTemplateIsFixedAndTheAttributesOfTheOriginalAreNotKept() {
+        String source = """
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RequestMethod;
+
+                public class GreetingController {
+                    @RequestMapping(value = "/hello", method = RequestMethod.GET)
+                    public String hello() {
+                        return "Hello";
+                    }
 
                     @RequestMapping(value = "/bye", method = RequestMethod.POST)
                     public String bye() {
@@ -143,11 +169,101 @@ class ReplaceAnnotationTest {
                 "@org.springframework.web.bind.annotation.RequestMapping",
                 "@jakarta.ws.rs.Path(\"/hello\")");
 
+        // Every match gets the same template: bye() loses its value ("/bye") and its HTTP method (POST)
         assertThat(result.replacementCount()).isEqualTo(2);
-        assertThat(result.source()).contains("@Path(\"/hello\")");
-        assertThat(result.source()).doesNotContain("@RequestMapping");
-        assertThat(result.source()).contains("import jakarta.ws.rs.Path;");
-        assertThat(result.source()).doesNotContain("import org.springframework.web.bind.annotation.RequestMapping;");
+        assertThat(result.source().split("@Path\\(\"/hello\"\\)", -1)).hasSize(3);
+        assertThat(result.source()).doesNotContain("\"/bye\"");
+        assertThat(result.source()).doesNotContain("RequestMethod.");
+    }
+
+    @Test
+    void doNotReplaceAnnotationWithSameSimpleNameFromAnotherPackage() {
+        String source = """
+                import jakarta.transaction.Transactional;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+                }
+                """;
+
+        ReplaceAnnotation.ReplacementResult result = ReplaceAnnotation.replace(source,
+                "@org.springframework.transaction.annotation.Transactional",
+                "@jakarta.transaction.Transactional");
+
+        assertThat(result.replacementCount()).isEqualTo(0);
+        assertThat(result.source()).contains("import jakarta.transaction.Transactional;");
+    }
+
+    @Test
+    void replaceSpringTransactionalButNotTheJakartaOne() {
+        String source = """
+                import org.springframework.transaction.annotation.Transactional;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+
+                    @jakarta.transaction.Transactional
+                    public void update() {}
+                }
+                """;
+
+        ReplaceAnnotation.ReplacementResult result = ReplaceAnnotation.replace(source,
+                "@org.springframework.transaction.annotation.Transactional",
+                "@jakarta.transaction.Transactional");
+
+        assertThat(result.replacementCount()).isEqualTo(1);
+        assertThat(result.source()).contains("import jakarta.transaction.Transactional;");
+        assertThat(result.source()).doesNotContain("import org.springframework.transaction.annotation.Transactional;");
+        assertThat(result.source()).contains("@jakarta.transaction.Transactional");
+    }
+
+    @Test
+    void replaceAnnotationOfAWildcardImport() {
+        String source = """
+                import org.springframework.transaction.annotation.*;
+
+                public class OrderService {
+                    @Transactional
+                    public void save() {}
+                }
+                """;
+
+        ReplaceAnnotation.ReplacementResult result = ReplaceAnnotation.replace(source,
+                "@org.springframework.transaction.annotation.Transactional",
+                "@jakarta.transaction.Transactional");
+
+        assertThat(result.replacementCount()).isEqualTo(1);
+    }
+
+    @Test
+    void replaceAnnotationInASourceWithRecordsAndSealedClasses() {
+        String source = """
+                import org.springframework.stereotype.Component;
+
+                public sealed interface Shape permits Circle {
+                }
+
+                record Circle(double radius) implements Shape {
+                }
+
+                @Component
+                class ShapeService {
+                    Object describe(Shape shape) {
+                        return switch (shape) {
+                            case Circle c -> c.radius();
+                        };
+                    }
+                }
+                """;
+
+        ReplaceAnnotation.ReplacementResult result = ReplaceAnnotation.replace(source,
+                "@org.springframework.stereotype.Component",
+                "@jakarta.inject.Named");
+
+        assertThat(result.replacementCount()).isEqualTo(1);
+        assertThat(result.source()).contains("@Named");
     }
 
     @Test

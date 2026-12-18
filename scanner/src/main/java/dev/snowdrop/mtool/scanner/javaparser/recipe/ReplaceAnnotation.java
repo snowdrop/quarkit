@@ -1,6 +1,5 @@
 package dev.snowdrop.mtool.scanner.javaparser.recipe;
 
-import com.github.javaparser.StaticJavaParser;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.expr.AnnotationExpr;
@@ -10,6 +9,8 @@ import com.github.javaparser.ast.expr.NormalAnnotationExpr;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.visitor.ModifierVisitor;
 import com.github.javaparser.ast.visitor.Visitable;
+import dev.snowdrop.mtool.scanner.javaparser.AnnotationMatcher;
+import dev.snowdrop.mtool.scanner.javaparser.SourceParser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,15 +23,8 @@ public class ReplaceAnnotation {
     public static ReplacementResult replace(String sourceCode,
             String annotationPatternToReplace,
             String annotationTemplateToInsert) {
-        CompilationUnit cu = StaticJavaParser.parse(sourceCode);
-        AnnotationExpr replacement = StaticJavaParser.parseAnnotation(annotationTemplateToInsert);
-
-        String cleanPattern = annotationPatternToReplace.startsWith("@")
-                ? annotationPatternToReplace.substring(1)
-                : annotationPatternToReplace;
-        String simplePattern = cleanPattern.contains(".")
-                ? cleanPattern.substring(cleanPattern.lastIndexOf('.') + 1)
-                : cleanPattern;
+        CompilationUnit cu = SourceParser.parse(sourceCode);
+        AnnotationExpr replacement = SourceParser.parseAnnotation(annotationTemplateToInsert);
 
         String insertClean = annotationTemplateToInsert.startsWith("@")
                 ? annotationTemplateToInsert.substring(1)
@@ -50,7 +44,7 @@ public class ReplaceAnnotation {
         cu.accept(new ModifierVisitor<Void>() {
             @Override
             public Visitable visit(MarkerAnnotationExpr n, Void arg) {
-                if (matches(n, simplePattern, cleanPattern)) {
+                if (AnnotationMatcher.matches(n, annotationPatternToReplace)) {
                     collectImportToRemove(n, oldImports);
                     count[0]++;
                     return replacement.clone();
@@ -60,7 +54,7 @@ public class ReplaceAnnotation {
 
             @Override
             public Visitable visit(NormalAnnotationExpr n, Void arg) {
-                if (matches(n, simplePattern, cleanPattern)) {
+                if (AnnotationMatcher.matches(n, annotationPatternToReplace)) {
                     collectImportToRemove(n, oldImports);
                     count[0]++;
                     return replacement.clone();
@@ -70,7 +64,7 @@ public class ReplaceAnnotation {
 
             @Override
             public Visitable visit(SingleMemberAnnotationExpr n, Void arg) {
-                if (matches(n, simplePattern, cleanPattern)) {
+                if (AnnotationMatcher.matches(n, annotationPatternToReplace)) {
                     collectImportToRemove(n, oldImports);
                     count[0]++;
                     return replacement.clone();
@@ -89,11 +83,6 @@ public class ReplaceAnnotation {
         }
 
         return new ReplacementResult(cu.toString(), count[0]);
-    }
-
-    private static boolean matches(AnnotationExpr annotation, String simplePattern, String fullPattern) {
-        String name = annotation.getNameAsString();
-        return name.equals(simplePattern) || name.equals(fullPattern);
     }
 
     private static void collectImportToRemove(AnnotationExpr annotation, List<String> imports) {
