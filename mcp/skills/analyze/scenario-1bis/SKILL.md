@@ -56,6 +56,9 @@ jbang analyze-app@snowdrop/quarkit --project /path/to/app \
      and suggest checking that `--project` points to the root of the application.
    - `PRECONDITION_FAILED`: the queries of the plan were not run (the report files are saved anyway). Stop and tell
      the user that the application does not meet the precondition of the plan, with the `summary` field.
+   - `PRECONDITION_ERROR`: the precondition of the plan cannot be evaluated, so the queries were not run. This says
+     nothing about the application: do not conclude that it does not meet the precondition. Stop and tell the user
+     that the plan must be fixed, with the `summary` field.
    - The script prints `error: <message>` (exit code 1), e.g. the server is not reachable, `Access denied`, invalid
      plan: stop and report the message to the user as is.
 
