@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
  * <p>
  * Comments are blanked (offsets and line numbers are preserved) and string/char literal contents are masked, so
  * annotation text inside comments or strings is never matched. Imports and annotation usages (with their raw
- * argument text) are extracted from the cleaned source. This avoids the gaps of the type extractors, which do not
- * report fully qualified annotation names under tree-sitter, constructors, or method bodies.
+ * argument text) are extracted from the cleaned source. This complements the structural type extractors
+ * (JavaParser/Tree-Sitter), which extract class hierarchy and members but do not resolve imports across all method bodies.
  */
 public final class JavaSourceText {
 
@@ -55,9 +55,8 @@ public final class JavaSourceText {
     }
 
     public static Parsed parse(Path file, String source) {
-        char[][] scanned = scan(source);
-        String code = new String(scanned[0]);
-        String masked = new String(scanned[1]);
+        String code = JavaSources.blankComments(source);
+        String masked = JavaSources.maskLiteralsAndComments(source);
 
         List<String> imports = new ArrayList<>();
         Matcher im = IMPORT.matcher(code);
@@ -111,58 +110,5 @@ public final class JavaSourceText {
             }
         }
         return -1;
-    }
-
-    /** Returns {code, masked}; both have the same length as the input and keep line breaks. */
-    private static char[][] scan(String s) {
-        char[] code = s.toCharArray();
-        char[] masked = s.toCharArray();
-        int n = s.length();
-        int i = 0;
-        while (i < n) {
-            char c = s.charAt(i);
-            char next = i + 1 < n ? s.charAt(i + 1) : '\0';
-            if (c == '/' && next == '/') {
-                for (; i < n && s.charAt(i) != '\n'; i++) {
-                    blank(code, i);
-                    blank(masked, i);
-                }
-            } else if (c == '/' && next == '*') {
-                int end = s.indexOf("*/", i + 2);
-                end = end < 0 ? n : end + 2;
-                for (; i < end; i++) {
-                    blank(code, i);
-                    blank(masked, i);
-                }
-            } else if (c == '"' && s.startsWith("\"\"\"", i)) {
-                int end = s.indexOf("\"\"\"", i + 3);
-                int close = end < 0 ? n : end;
-                for (int j = i + 3; j < close; j++) {
-                    blank(masked, j);
-                }
-                i = end < 0 ? n : end + 3;
-            } else if (c == '"' || c == '\'') {
-                int j = i + 1;
-                while (j < n && s.charAt(j) != c && s.charAt(j) != '\n') {
-                    if (s.charAt(j) == '\\') {
-                        j++;
-                    }
-                    j++;
-                }
-                for (int k = i + 1; k < Math.min(j, n); k++) {
-                    blank(masked, k);
-                }
-                i = j + 1;
-            } else {
-                i++;
-            }
-        }
-        return new char[][] { code, masked };
-    }
-
-    private static void blank(char[] chars, int i) {
-        if (chars[i] != '\n' && chars[i] != '\r') {
-            chars[i] = ' ';
-        }
     }
 }

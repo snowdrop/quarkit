@@ -20,6 +20,7 @@ import org.jboss.logging.Logger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -33,11 +34,17 @@ import java.util.regex.Pattern;
  * <ul>
  * <li>{@code full-quarkus}: no Spring service-layer API may remain.</li>
  * <li>{@code spring-compat}: Spring annotations supported by the {@code quarkus-spring-*} extensions are allowed,
- * but usages those extensions cannot handle are reported, as is a missing extension.</li>
+ * but usages those extensions cannot handle are reported (including composed scopes and Spring context types),
+ * as is a missing extension.</li>
  * </ul>
- * Annotations are matched by their resolved fully qualified name (explicit import, wildcard import or qualified
- * use) in comment-stripped source, so Lombok's {@code @Value} or a custom {@code @Service} are not mistaken for
- * Spring's. Test sources ({@code src/test}) are excluded; the testing module owns them. Controllers are owned by
+ * Source analysis is performed using a combination of:
+ * <ul>
+ * <li>{@link dev.snowdrop.mtool.scanner.analyzer.JavaAnalyzer} (JavaParser or Tree-Sitter) for structural type
+ * extraction, class hierarchy, members and bean parity comparison.</li>
+ * <li>{@link dev.snowdrop.mtool.project.JavaSourceText} for fast, resolved annotation and import usage matching
+ * across method bodies and constructors in comment-stripped source, avoiding false matches on Lombok or custom types.</li>
+ * </ul>
+ * Test sources ({@code src/test}) are excluded; the testing module owns them. Controllers are owned by
  * the rest validator, but {@code @Autowired} and {@code @Value} are checked everywhere, including controllers.
  */
 public class ServiceValidator implements Validator {
@@ -63,6 +70,12 @@ public class ServiceValidator implements Validator {
             "org.springframework.web.context.annotation.RequestScope",
             "org.springframework.web.context.annotation.SessionScope",
             "org.springframework.web.context.annotation.ApplicationScope");
+
+    /** Composed Spring scope annotations unsupported by quarkus-spring-di (which only processes @Scope). */
+    private static final Map<String, String> SPRING_COMPOSED_SCOPES = Map.of(
+            "org.springframework.web.context.annotation.RequestScope", "@Scope(\"request\")",
+            "org.springframework.web.context.annotation.SessionScope", "@Scope(\"session\")",
+            "org.springframework.web.context.annotation.ApplicationScope", "@Scope(\"application\")");
 
     /** Processed by neither Quarkus nor quarkus-spring-di. */
     private static final Set<String> SPRING_DI_UNSUPPORTED = Set.of(
@@ -157,9 +170,7 @@ public class ServiceValidator implements Validator {
         logger.infof("Parsed %d main Java files", target.size());
 
         checkDiAnnotations(report, quarkusProjectPath, target, compat);
-        if (!compat) {
-            checkSpringContextTypes(report, quarkusProjectPath, target);
-        }
+        checkSpringContextTypes(report, quarkusProjectPath, target);
         checkTransactional(report, quarkusProjectPath, target, compat);
         checkScheduled(report, quarkusProjectPath, target, compat);
         checkAsync(report, quarkusProjectPath, target);
@@ -188,17 +199,28 @@ public class ServiceValidator implements Validator {
     private void checkDiAnnotations(ValidationReport report, Path root, List<Parsed> target, boolean compat) {
         ValidationRule rule = compat
                 ? new ValidationRule("Spring DI annotations",
-                        "@Primary, @Lazy, @Profile and @Conditional* are not processed by quarkus-spring-di")
+                        "@Primary, @Lazy, @Profile, composed scopes and @Conditional* are not processed by quarkus-spring-di")
                 : new ValidationRule("Spring DI annotations",
                         "Spring @Service/@Component/@Repository/@Autowired/@Value/@Qualifier/@Scope must be replaced with CDI and MicroProfile Config");
         Findings found = new Findings();
         for (Parsed p : target) {
             for (AnnotationUse use : p.annotations()) {
-                boolean spring = match(p, use, SPRING_DI_UNSUPPORTED) != null
-                        || isSpringConditional(p, use)
-                        || (!compat && match(p, use, SPRING_DI) != null);
-                if (spring) {
-                    found.add(root, p, use);
+                if (compat) {
+                    String composedMatch = match(p, use, SPRING_COMPOSED_SCOPES.keySet());
+                    if (composedMatch != null) {
+                        found.add(root, p, use.line(), "@" + use.simpleName() + " (use "
+                                + SPRING_COMPOSED_SCOPES.get(composedMatch)
+                                + " instead. This is supported by quarkus-spring-di)");
+                    } else if (match(p, use, SPRING_DI_UNSUPPORTED) != null || isSpringConditional(p, use)) {
+                        found.add(root, p, use);
+                    }
+                } else {
+                    boolean spring = match(p, use, SPRING_DI_UNSUPPORTED) != null
+                            || isSpringConditional(p, use)
+                            || match(p, use, SPRING_DI) != null;
+                    if (spring) {
+                        found.add(root, p, use);
+                    }
                 }
             }
         }
@@ -359,7 +381,7 @@ public class ServiceValidator implements Validator {
                 continue;
             }
             allTargetClassNames.add(t.simpleName());
-            if (t.annotations().stream().anyMatch(a -> scopes.contains(simple(a.name())))) {
+            if (isScoped(t, scopes)) {
                 scopedTargetNames.add(t.simpleName());
             }
         }
@@ -398,6 +420,18 @@ public class ServiceValidator implements Validator {
             report.add(
                     new ValidationResult(rule, Status.PASSED, "All " + beans + " source bean(s) have a scoped target class"));
         }
+    }
+
+    private static boolean isScoped(JavaTypeDeclaration t, Set<String> scopes) {
+        if (t.annotations().stream().anyMatch(a -> scopes.contains(simple(a.name())) || "Startup".equals(simple(a.name())))) {
+            return true;
+        }
+        if (t.methods() != null) {
+            return t.methods().stream()
+                    .flatMap(m -> m.annotations().stream())
+                    .anyMatch(a -> "Scheduled".equals(simple(a.name())) || "Startup".equals(simple(a.name())));
+        }
+        return false;
     }
 
     /** Rule 9b: a source CommandLineRunner/ApplicationRunner needs a @QuarkusMain or @TopCommand in the target. */

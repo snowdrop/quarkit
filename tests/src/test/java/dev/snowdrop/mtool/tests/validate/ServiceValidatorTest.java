@@ -343,6 +343,56 @@ class ServiceValidatorTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("analyzers")
+    void compatFlagsSpringContextTypes(JavaAnalyzer analyzer) throws IOException {
+        Path target = project("target", analyzer);
+        strategy = MigrationStrategy.SPRING_COMPAT;
+        write(target, "Ctx.java", """
+                package com.example;
+                import org.springframework.context.ApplicationContext;
+                import org.springframework.context.ApplicationEventPublisher;
+                import org.springframework.context.event.EventListener;
+                public class Ctx {
+                    @EventListener void onEvent(Object o) {}
+                }
+                """);
+
+        ValidationReport report = validate(analyzer, target, null);
+        assertResult(report, "Spring context types", Status.FAILED);
+        assertEvidence(report, "Spring context types", "ApplicationContext");
+        assertEvidence(report, "Spring context types", "ApplicationEventPublisher");
+        assertEvidence(report, "Spring context types", "EventListener");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("analyzers")
+    void compatFlagsComposedScopesWithSpecificAdvice(JavaAnalyzer analyzer) throws IOException {
+        Path target = project("target", analyzer);
+        strategy = MigrationStrategy.SPRING_COMPAT;
+        write(target, "Req.java", """
+                package com.example;
+                import org.springframework.web.context.annotation.RequestScope;
+                import org.springframework.web.context.annotation.SessionScope;
+                import org.springframework.web.context.annotation.ApplicationScope;
+                @RequestScope
+                public class Req {}
+                @SessionScope
+                class Sess {}
+                @ApplicationScope
+                class App {}
+                """);
+
+        ValidationReport report = validate(analyzer, target, null);
+        assertResult(report, "Spring DI annotations", Status.FAILED);
+        assertEvidence(report, "Spring DI annotations",
+                "@RequestScope (use @Scope(\"request\") instead. This is supported by quarkus-spring-di)");
+        assertEvidence(report, "Spring DI annotations",
+                "@SessionScope (use @Scope(\"session\") instead. This is supported by quarkus-spring-di)");
+        assertEvidence(report, "Spring DI annotations",
+                "@ApplicationScope (use @Scope(\"application\") instead. This is supported by quarkus-spring-di)");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("analyzers")
     void compatTransactionalNestedFailsAndReadOnlyWarns(JavaAnalyzer analyzer) throws IOException {
         Path target = project("target", analyzer);
         strategy = MigrationStrategy.SPRING_COMPAT;
@@ -509,6 +559,41 @@ class ServiceValidatorTest {
 
         ValidationReport report = validate(analyzer, target, source);
 
+        assertResult(report, "Bean scope parity", Status.PASSED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("analyzers")
+    void beanParityPassesForImplicitScheduledAndStartupScopes(JavaAnalyzer analyzer) throws IOException {
+        Path source = project("source", analyzer);
+        write(source, "TodoService.java", SPRING_SERVICE);
+        write(source, "StartupJob.java", """
+                package com.example;
+                import org.springframework.stereotype.Component;
+                @Component
+                public class StartupJob {}
+                """);
+
+        Path target = project("target", analyzer);
+        strategy = MigrationStrategy.FULL_QUARKUS;
+        // TodoService has no @ApplicationScoped/@Singleton on class, but has @Scheduled method -> implicitly @Singleton
+        write(target, "TodoService.java", """
+                package com.example;
+                import io.quarkus.scheduler.Scheduled;
+                public class TodoService {
+                    @Scheduled(every = "10s")
+                    void run() {}
+                }
+                """);
+        // StartupJob has @Startup -> implicitly @ApplicationScoped
+        write(target, "StartupJob.java", """
+                package com.example;
+                import io.quarkus.runtime.Startup;
+                @Startup
+                public class StartupJob {}
+                """);
+
+        ValidationReport report = validate(analyzer, target, source);
         assertResult(report, "Bean scope parity", Status.PASSED);
     }
 
