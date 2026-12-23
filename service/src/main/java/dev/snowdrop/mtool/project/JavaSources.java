@@ -3,7 +3,6 @@ package dev.snowdrop.mtool.project;
 /**
  * Lightweight helpers for the text-based inspection of Java sources.
  */
-// TODO: if we use the parser, we won't need this
 public final class JavaSources {
 
     private JavaSources() {
@@ -43,6 +42,76 @@ public final class JavaSources {
             }
         }
         return out.toString();
+    }
+
+    /**
+     * Blanks line and block comments by replacing characters with spaces, preserving line breaks and offsets.
+     */
+    public static String blankComments(String source) {
+        return scan(source, false);
+    }
+
+    /**
+     * Blanks line and block comments as well as string/char literals, preserving line breaks and offsets.
+     */
+    public static String maskLiteralsAndComments(String source) {
+        return scan(source, true);
+    }
+
+    /**
+     * Scans source code and blanks comments (and optionally string/char literal contents).
+     */
+    public static String scan(String s, boolean maskLiterals) {
+        char[] chars = s.toCharArray();
+        int n = s.length();
+        int i = 0;
+        while (i < n) {
+            char c = s.charAt(i);
+            char next = i + 1 < n ? s.charAt(i + 1) : '\0';
+            if (c == '/' && next == '/') {
+                for (; i < n && s.charAt(i) != '\n'; i++) {
+                    blank(chars, i);
+                }
+            } else if (c == '/' && next == '*') {
+                int end = s.indexOf("*/", i + 2);
+                end = end < 0 ? n : end + 2;
+                for (; i < end; i++) {
+                    blank(chars, i);
+                }
+            } else if (c == '"' && s.startsWith("\"\"\"", i)) {
+                int end = s.indexOf("\"\"\"", i + 3);
+                int close = end < 0 ? n : end;
+                if (maskLiterals) {
+                    for (int j = i + 3; j < close; j++) {
+                        blank(chars, j);
+                    }
+                }
+                i = end < 0 ? n : end + 3;
+            } else if (c == '"' || c == '\'') {
+                int j = i + 1;
+                while (j < n && s.charAt(j) != c && s.charAt(j) != '\n') {
+                    if (s.charAt(j) == '\\') {
+                        j++;
+                    }
+                    j++;
+                }
+                if (maskLiterals) {
+                    for (int k = i + 1; k < Math.min(j, n); k++) {
+                        blank(chars, k);
+                    }
+                }
+                i = j + 1;
+            } else {
+                i++;
+            }
+        }
+        return new String(chars);
+    }
+
+    private static void blank(char[] chars, int i) {
+        if (chars[i] != '\n' && chars[i] != '\r') {
+            chars[i] = ' ';
+        }
     }
 
     private static int endOfLiteral(String source, int start, char quote) {
